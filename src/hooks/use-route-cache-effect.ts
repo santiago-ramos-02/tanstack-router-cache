@@ -1,4 +1,4 @@
-/* oxlint-disable react-hooks/exhaustive-deps, react/rule-suppression -- This hook intentionally forwards the caller-provided dependency list to useEffect, which cannot be statically analyzed. */
+/* oxlint-disable react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- This hook intentionally forwards the caller-provided dependency list to useEffect, which cannot be statically analyzed. */
 import type { DependencyList, EffectCallback } from "react";
 import { useEffect, useEffectEvent } from "react";
 

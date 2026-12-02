@@ -12,6 +12,8 @@ const CONSULTA_ROUTE_COUNT = 1000;
 const VALIDACION_ROUTE_COUNT = 600;
 const MAX_ENTRIES = 100;
 const MAX_ENTRIES_PER_ROUTE_ID = 50;
+/** The provider limits the whole volume, as it mounts, before this deadline. */
+const LIMIT_DEADLINE_MS = 1000;
 
 function createSearchParams(index: number) {
   return new URLSearchParams({
@@ -66,6 +68,34 @@ function createCachedRoutesFixture() {
   return routes;
 }
 
+/**
+ * A deadline timer set before the work it bounds. A timer set the moment a
+ * step ends runs in the first timers phase after the step, and that phase
+ * also runs the deadline when it was due by then, so the check right after
+ * the phase tells whether the step beat the deadline.
+ */
+function startDeadline(ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const due = new Promise<"deadline">((resolve) => {
+    timer = setTimeout(resolve, ms, "deadline");
+  });
+  return {
+    clear: () => {
+      clearTimeout(timer);
+    },
+    /** Which comes first: the step that ended just now, or the deadline. */
+    first: <const Step extends string>(step: Step) =>
+      Promise.race([
+        due,
+        new Promise<Step>((resolve) => {
+          setTimeout(() => {
+            setImmediate(resolve, step);
+          }, 0);
+        }),
+      ]),
+  };
+}
+
 function output(testId: string, value: string | number) {
   return createElement("output", { "data-testid": testId, key: testId }, value);
 }
@@ -103,7 +133,7 @@ function RouteCacheVolumeProbe() {
 }
 
 describe("router cache volume behavior", () => {
-  test("limits many cached route entries while preserving search-heavy hrefs", () => {
+  test("limits many cached route entries while preserving search-heavy hrefs", async () => {
     const defaultCachedRoutes = createCachedRoutesFixture();
     const providerProps = {
       children: createElement(RouteCacheVolumeProbe),
@@ -112,9 +142,10 @@ describe("router cache volume behavior", () => {
       maxEntriesPerRouteId: MAX_ENTRIES_PER_ROUTE_ID,
     };
 
-    const startedAt = performance.now();
+    const deadline = startDeadline(LIMIT_DEADLINE_MS);
     render(createElement(RouterCacheProvider, providerProps));
-    const duration = performance.now() - startedAt;
+    const limited = await deadline.first("limited");
+    deadline.clear();
 
     expect(screen.getByTestId("total-count")).toHaveTextContent("100");
     expect(screen.getByTestId("consulta-count")).toHaveTextContent("50");
@@ -131,6 +162,6 @@ describe("router cache volume behavior", () => {
       "/validacion/solicitudes/599/?"
     );
     expect(screen.getByTestId("normalized")).toHaveTextContent("ok");
-    expect(duration).toBeLessThan(1000);
+    expect(limited).toBe("limited");
   });
 });
