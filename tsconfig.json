@@ -9,8 +9,8 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    // The build emits these declarations with tsrs: bun check does not emit, and
-    // rolldown's isolated declarations need explicit return types on every export.
+    // tsrs emits these declarations: rolldown's isolated declarations need
+    // explicit return types on every export.
     "declaration": true,
     "emitDeclarationOnly": true,
     "outDir": "dist",

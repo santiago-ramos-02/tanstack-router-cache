@@ -45,7 +45,7 @@
   },
   "scripts": {
     "build": "bun run clean && rolldown -c && tsrs",
-    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p test/tsconfig.json && bun check --no-script -p tsconfig.node.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p test/tsconfig.json && tsrs --noEmit -p tsconfig.node.json",
     "clean": "rm -rf dist",
     "lint": "oxlint src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
     "lint:fix": "oxlint --fix src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
@@ -66,11 +66,11 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.1",
-    "oxlint": "1.95.0",
+    "oxlint": "1.97.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "^1.3.4",
-    "tsrs": "7.1.0-beta.tsrs5",
+    "tsrs": "7.1.0-rc.2",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {

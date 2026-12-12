@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --bun vite --host 0.0.0.0",
-    "build": "bun check --no-script -p tsconfig.json && bun run --bun vite build",
-    "typecheck": "bun check --no-script -p tsconfig.json",
+    "build": "tsrs --noEmit -p tsconfig.json && bun run --bun vite build",
+    "typecheck": "tsrs --noEmit -p tsconfig.json",
     "lint": "oxlint src vite.config.ts",
     "lint:fix": "oxlint --fix src vite.config.ts",
     "preview": "bun run --bun vite preview --host 0.0.0.0"
@@ -21,7 +21,8 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "oxlint": "1.95.0",
+    "oxlint": "1.97.0",
+    "tsrs": "7.1.0-rc.2",
     "vite": "8.4.0"
   }
 }
