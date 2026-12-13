@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+import packageJson from "../package.json" with { type: "json" };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 process.chdir(root);
@@ -17,17 +19,11 @@ const sharedBufferBytes = 4;
 const requestedVersion = process.argv[2];
 
 type Version = [major: number, minor: number, patch: number];
-type PackageJson = Record<string, unknown> & { name: string; version: string };
 
 type Release = {
   packageName: string;
   tagName: string;
   version: string;
-};
-
-type WorkflowRun = {
-  databaseId: number;
-  headBranch: string;
 };
 
 if (!requestedVersion) {
@@ -46,7 +42,6 @@ function prepareRelease(versionSpec: string): Release {
   ensureMainBranch();
   ensureCleanTree();
 
-  const packageJson = readPackageJson();
   const nextVersion = resolveNextVersion(packageJson.version, versionSpec);
   const tagName = `v${nextVersion}`;
 
@@ -54,8 +49,10 @@ function prepareRelease(versionSpec: string): Release {
     fail(`${tagName} already exists locally.`);
   }
 
-  packageJson.version = nextVersion;
-  writePackageJson(packageJson);
+  writeFileSync(
+    "package.json",
+    `${JSON.stringify({ ...packageJson, version: nextVersion }, null, 2)}\n`
+  );
 
   run("bun", ["run", "check"]);
   run("git", ["add", "package.json"]);
@@ -158,44 +155,6 @@ function verifyNpmVersion(packageName: string, version: string): void {
   }
 
   fail(`Could not verify ${packageName}@${version} on npm.`);
-}
-
-function isPackageJson(value: unknown): value is PackageJson {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "name" in value &&
-    typeof value.name === "string" &&
-    "version" in value &&
-    typeof value.version === "string"
-  );
-}
-
-function isWorkflowRun(value: unknown): value is WorkflowRun {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "databaseId" in value &&
-    typeof value.databaseId === "number" &&
-    "headBranch" in value &&
-    typeof value.headBranch === "string"
-  );
-}
-
-function readPackageJson(): PackageJson {
-  const packageJson: unknown = JSON.parse(
-    readFileSync("package.json", "utf-8")
-  );
-
-  if (!isPackageJson(packageJson)) {
-    return fail("package.json needs a name and a version.");
-  }
-
-  return packageJson;
-}
-
-function writePackageJson(packageJson: PackageJson): void {
-  writeFileSync("package.json", `${JSON.stringify(packageJson, null, 2)}\n`);
 }
 
 function resolveNextVersion(
@@ -318,28 +277,25 @@ function ghReleaseExists(tagName: string): boolean {
 
 function findPublishRunId(tagName: string): string {
   for (let attempt = 0; attempt < publishRunLookupAttempts; attempt += 1) {
-    const runs: unknown = JSON.parse(
-      read("gh", [
-        "run",
-        "list",
-        "--repo",
-        githubRepository,
-        "--workflow",
-        publishWorkflow,
-        "--limit",
-        "10",
-        "--json",
-        "databaseId,headBranch,status",
-      ])
-    );
-    const publishRun = Array.isArray(runs)
-      ? runs
-          .filter(isWorkflowRun)
-          .find((workflowRun) => workflowRun.headBranch === tagName)
-      : undefined;
+    const runId = read("gh", [
+      "run",
+      "list",
+      "--repo",
+      githubRepository,
+      "--workflow",
+      publishWorkflow,
+      "--branch",
+      tagName,
+      "--limit",
+      "1",
+      "--json",
+      "databaseId",
+      "--jq",
+      ".[].databaseId",
+    ]);
 
-    if (publishRun) {
-      return String(publishRun.databaseId);
+    if (runId) {
+      return runId;
     }
 
     sleep(publishRunLookupIntervalMs);

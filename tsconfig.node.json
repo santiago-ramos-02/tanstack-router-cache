@@ -14,6 +14,7 @@
     "types": ["node"]
   },
   "include": [
+    "package.json",
     "rolldown.config.ts",
     "vitest.config.ts",
     "scripts",

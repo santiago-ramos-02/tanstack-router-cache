@@ -1,5 +1,6 @@
 import type {
   ParsedLocation,
+  RouteMatch,
   RouterEvents,
   StaticDataRouteOption,
 } from "@tanstack/react-router";
@@ -36,15 +37,15 @@ import CachedRouteView from "./cached-route-view";
 import { shouldRestoreCachedHref } from "./restore-cached-href";
 
 type RouterSnapshot = ComponentProps<typeof CachedOutlet>["routerSnapshot"];
-type RouterMatch = {
-  [key: string]: unknown;
-  _nonReactive?: Record<string, unknown>;
-  id: string;
-  pathname?: string;
-  routeId: string;
-  staticData?: StaticDataRouteOption;
-  status?: string;
-};
+type RouterMatch = RouteMatch<
+  string,
+  string,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown
+>;
 type RouterStore<T> = {
   get: () => T;
   subscribe: (listener?: (value: T) => void) => {
@@ -56,7 +57,7 @@ type SnapshotStore<T> = RouterStore<T> & {
 };
 type MatchStore = SnapshotStore<RouterMatch | undefined>;
 type RouterSnapshotInput = {
-  matches: (RouterMatch | undefined)[];
+  matches: readonly RouterMatch[];
   router: ReturnType<typeof useRouter>;
   routerLocation: ParsedLocation;
   routerResolvedLocation?: ParsedLocation;
@@ -81,29 +82,21 @@ type EnteringRoute = FirstVisit & {
   routerSnapshot: NonNullable<RouterSnapshot>;
 };
 
-function isRouterMatchValue(value: unknown): value is RouterMatch {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof Reflect.get(value, "id") === "string" &&
-    typeof Reflect.get(value, "routeId") === "string"
-  );
+/**
+ * The matches the router presents. It reads each one from a store by its
+ * route, and the store of a route that is leaving is empty although the
+ * router's types say otherwise. A list with every match keeps its identity.
+ */
+export function presentRouterMatches(
+  matches: readonly (RouterMatch | undefined)[]
+): readonly RouterMatch[] {
+  return matches.every((match) => match !== undefined)
+    ? matches
+    : matches.filter((match) => match !== undefined);
 }
 
-export function normalizeRouterMatches(value: unknown): RouterMatch[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  for (let index = 0; index < value.length; index += 1) {
-    if (!isRouterMatchValue(value[index])) {
-      return value.filter(isRouterMatchValue);
-    }
-  }
-
-  return value as RouterMatch[];
-}
-
+// `Object.create` returns `any`: this narrows the copy it makes of the router,
+// which has the router's members through its prototype.
 function isRouterSnapshot(
   value: unknown
 ): value is NonNullable<RouterSnapshot> {
@@ -159,11 +152,7 @@ function createSnapshotStore<T>(value: T) {
 
 // Load bookkeeping the router renews on every navigation, even when the
 // route's data does not change.
-const MATCH_LOAD_BOOKKEEPING = new Set([
-  "_nonReactive",
-  "abortController",
-  "updatedAt",
-]);
+const MATCH_LOAD_BOOKKEEPING = new Set(["abortController", "updatedAt"]);
 
 /**
  * The match a snapshot publishes for `next`. What did not change keeps its
@@ -182,25 +171,24 @@ function shareSnapshotMatch(
     return next;
   }
 
-  const shared = { ...next };
+  const shared: Record<string, unknown> = {};
   let changed = Object.keys(previous).length !== Object.keys(next).length;
 
   for (const key of Object.keys(next)) {
     if (!MATCH_LOAD_BOOKKEEPING.has(key)) {
-      shared[key] = replaceEqualDeep(previous[key], next[key]);
-      changed ||= shared[key] !== previous[key];
+      const before: unknown = Reflect.get(previous, key);
+      const after: unknown = Reflect.get(next, key);
+      shared[key] = replaceEqualDeep(before, after);
+      changed ||= shared[key] !== before;
     }
   }
 
   if (changed) {
-    return shared;
+    return { ...next, ...shared };
   }
 
-  for (const key of MATCH_LOAD_BOOKKEEPING) {
-    if (key in next) {
-      previous[key] = next[key];
-    }
-  }
+  previous.abortController = next.abortController;
+  previous.updatedAt = next.updatedAt;
 
   return previous;
 }
@@ -219,22 +207,17 @@ function createRouterSnapshotData(
     routerLocation,
     routerResolvedLocation,
   }: RouterSnapshotInput,
-  previousMatches: RouterMatch[] = []
+  previousMatches: readonly RouterMatch[] = []
 ) {
   const previousByRoute = new Map(
     previousMatches.map((match) => [match.routeId, match])
   );
-  const nextMatches = matches.reduce<RouterMatch[]>((snapshot, match) => {
-    const nextMatch = snapshotMatch(match);
-
-    if (isRouterMatch(nextMatch)) {
-      snapshot.push(
-        shareSnapshotMatch(previousByRoute.get(nextMatch.routeId), nextMatch)
-      );
-    }
-
-    return snapshot;
-  }, []);
+  // The match already holds the search its validator returned, which is what
+  // its loader received. The location's search is the URL's, without what a
+  // validator defaults or a middleware strips from it.
+  const nextMatches = matches.map((match) =>
+    shareSnapshotMatch(previousByRoute.get(match.routeId), { ...match })
+  );
   const snapshotMatches = hasSameItems(previousMatches, nextMatches)
     ? previousMatches
     : nextMatches;
@@ -296,8 +279,8 @@ function isReadyCachedRoute(route: ReadyCachedRoute | undefined) {
   );
 }
 
-function hasErroredRouteMatch(matches: (RouterMatch | undefined)[]) {
-  return matches.some((match) => match?.status === "error");
+function hasErroredRouteMatch(matches: readonly RouterMatch[]) {
+  return matches.some((match) => match.status === "error");
 }
 
 function hasRetainedRouteError(
@@ -314,7 +297,7 @@ function hasCurrentRouterMatchError({
   resolvedPathname,
   routerPathname,
 }: {
-  matches: (RouterMatch | undefined)[];
+  matches: readonly RouterMatch[];
   resolvedPathname: string;
   routerPathname: string;
 }) {
@@ -330,7 +313,7 @@ function hasCurrentRouteError({
   erroredRouteCounts: ReturnType<
     typeof useRouterCacheContext
   >["erroredRouteCounts"];
-  matches: (RouterMatch | undefined)[];
+  matches: readonly RouterMatch[];
   resolvedPathname: string;
   routerPathname: string;
 }) {
@@ -338,28 +321,6 @@ function hasCurrentRouteError({
     hasRetainedRouteError(erroredRouteCounts, routerPathname) ||
     hasCurrentRouterMatchError({ matches, resolvedPathname, routerPathname })
   );
-}
-
-function isRouterMatch(match: RouterMatch | undefined): match is RouterMatch {
-  return Boolean(match?.id && match.routeId);
-}
-
-// The match already holds the search its validator returned, which is what its
-// loader received. The location's search is the URL's, without what a
-// validator defaults or a middleware strips from it.
-function snapshotMatch(
-  match: RouterMatch | undefined
-): RouterMatch | undefined {
-  if (!isRouterMatch(match)) {
-    return;
-  }
-
-  return {
-    ...match,
-    _nonReactive: {
-      ...match._nonReactive,
-    },
-  };
 }
 
 function isCurrentUnmanagedCachedRoute(
@@ -391,7 +352,7 @@ function syncReadyCachedRoute({
 }: {
   enteringSnapshot?: RouterSnapshot;
   rootRouteId?: string;
-  matches: (RouterMatch | undefined)[];
+  matches: readonly RouterMatch[];
   routeId?: string;
   route: CachedRouteData | undefined;
   routerLocation: ParsedLocation;
@@ -461,7 +422,7 @@ function syncCachedRouteState({
   isCurrentMatchResolved: boolean;
   isCurrentRouteErrored: boolean;
   rootRouteId?: string;
-  matches: (RouterMatch | undefined)[];
+  matches: readonly RouterMatch[];
   routeId?: string;
   route: CachedRouteData | undefined;
   routerLocation: ParsedLocation;
@@ -599,7 +560,7 @@ function createRouterSnapshot(input: RouterSnapshotInput) {
 }
 
 function getRouterCacheStaticData(
-  childMatches: (RouterMatch | undefined)[],
+  childMatches: readonly RouterMatch[],
   isCurrentMatchResolved: boolean
 ) {
   if (!isCurrentMatchResolved) {
@@ -911,8 +872,8 @@ function RouteCacheManager() {
   const destinationRoute = cachedRoutes[routerPathname];
   const router = useRouter();
 
-  const matches = normalizeRouterMatches(useMatches());
-  const childMatches = normalizeRouterMatches(useChildMatches());
+  const matches = presentRouterMatches(useMatches());
+  const childMatches = presentRouterMatches(useChildMatches());
   const currentMatch = matches.length ? matches.at(-1) : undefined;
   const outletRootMatch = childMatches.length ? childMatches[0] : currentMatch;
   const currentMatchPathname = currentMatch?.pathname

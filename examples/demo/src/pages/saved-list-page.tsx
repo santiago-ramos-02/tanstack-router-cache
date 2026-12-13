@@ -12,10 +12,6 @@ const demoCategories = ["All", "Form", "List", "Detail"] as const;
 
 type DemoCategoryFilter = (typeof demoCategories)[number];
 
-function isDemoCategoryFilter(value: string): value is DemoCategoryFilter {
-  return demoCategories.some((filter) => filter === value);
-}
-
 export function SavedListPage() {
   const savedList = routeApi.useLoaderData();
   const [query, setQuery] = useState("");
@@ -53,8 +49,10 @@ export function SavedListPage() {
   };
 
   const handleCategoryChange = (value: string) => {
-    if (isDemoCategoryFilter(value)) {
-      setCategory(value);
+    const chosen = demoCategories.find((filter) => filter === value);
+
+    if (chosen) {
+      setCategory(chosen);
     }
   };
 

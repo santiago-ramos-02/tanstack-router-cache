@@ -26,10 +26,6 @@ type DocumentTransientUiState = {
 const documentStates = new WeakMap<Document, DocumentTransientUiState>();
 const PERSISTENT_EXTERNAL_ATTRIBUTE = "data-router-cache-persistent-external";
 
-function isBlurTarget(element: Element | null): element is HTMLElement {
-  return element instanceof HTMLElement;
-}
-
 function getOrCreateDocumentState(
   documentObject: Document
 ): DocumentTransientUiState {
@@ -492,9 +488,8 @@ export function dismissTransientUi(
     );
 
   if (
-    activeElement instanceof Element &&
-    (container.contains(activeElement) || activeElementBelongsToHoveredTree) &&
-    isBlurTarget(activeElement)
+    activeElement instanceof HTMLElement &&
+    (container.contains(activeElement) || activeElementBelongsToHoveredTree)
   ) {
     // oxlint-disable-next-line github/no-blur -- The focused element is about to be hidden; restoring focus to it would leave focus in an inert subtree.
     activeElement.blur();

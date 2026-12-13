@@ -1,31 +1,49 @@
+import type { RouteMatch } from "@tanstack/react-router";
 import { describe, expect, test } from "vitest";
 
-import { normalizeRouterMatches } from "../src/components/route-cache-manager";
+import { presentRouterMatches } from "../src/components/route-cache-manager";
 
-describe("normalizeRouterMatches", () => {
-  test("preserves the identity of an already-valid match array", () => {
-    const matches = [{ id: "root", routeId: "root" }];
+const match: RouteMatch<
+  string,
+  string,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown
+> = {
+  _strictParams: {},
+  _strictSearch: {},
+  abortController: new AbortController(),
+  cause: "enter",
+  context: {},
+  error: undefined,
+  fullPath: "/",
+  id: "root",
+  index: 0,
+  invalid: false,
+  isFetching: false,
+  loaderDeps: {},
+  params: {},
+  paramsError: undefined,
+  pathname: "/",
+  preload: false,
+  routeId: "root",
+  search: {},
+  searchError: undefined,
+  staticData: {},
+  status: "success",
+  updatedAt: 0,
+};
 
-    expect(normalizeRouterMatches(matches)).toBe(matches);
+describe("presentRouterMatches", () => {
+  test("keeps the identity of a list with every match", () => {
+    const matches = [match];
+
+    expect(presentRouterMatches(matches)).toBe(matches);
   });
 
-  test("filters invalid entries from a mixed match array", () => {
-    const matches = [{ id: "root", routeId: "root" }, { id: "invalid" }];
-
-    const normalized = normalizeRouterMatches(matches);
-
-    expect(normalized).toEqual([{ id: "root", routeId: "root" }]);
-    expect(normalized).not.toBe(matches);
-  });
-
-  test("filters holes from sparse match arrays", () => {
-    const matches: unknown[] = [];
-    matches.length = 2;
-    matches[1] = { id: "root", routeId: "root" };
-
-    const normalized = normalizeRouterMatches(matches);
-
-    expect(normalized).toEqual([{ id: "root", routeId: "root" }]);
-    expect(normalized).not.toBe(matches);
+  test("drops the empty slot of a route that is leaving", () => {
+    expect(presentRouterMatches([undefined, match])).toEqual([match]);
   });
 });

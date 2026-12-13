@@ -1,26 +1,4 @@
-import { readFileSync } from "node:fs";
-
-type Manifest = {
-  version: string;
-};
-
-function isManifest(value: unknown): value is Manifest {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "version" in value &&
-    typeof value.version === "string"
-  );
-}
-
-const packageJson: unknown = JSON.parse(
-  readFileSync(new URL("../../package.json", import.meta.url), "utf-8")
-);
-
-if (!isManifest(packageJson)) {
-  console.error("package.json has no version.");
-  process.exit(1);
-}
+import packageJson from "../../package.json" with { type: "json" };
 
 const expectedTag = `v${packageJson.version}`;
 const actualTag = process.argv[2];
