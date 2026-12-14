@@ -12,7 +12,7 @@
     "preview": "bun run --bun vite preview --host 0.0.0.0"
   },
   "dependencies": {
-    "@tanstack/react-router": "1.170.46",
+    "@tanstack/react-router": "1.171.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tanstack-router-cache": "^0.1.14"
@@ -20,9 +20,9 @@
   "devDependencies": {
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-react": "6.3.1",
     "oxlint": "1.97.0",
-    "tsrs": "7.1.0-rc.2",
-    "vite": "8.4.0"
+    "tsrs": "7.1.0-rc.4",
+    "vite": "8.4.2"
   }
 }

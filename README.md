@@ -22,7 +22,7 @@ Your app should already install these packages:
 | ------------------------ | ------------------- |
 | `react`                  | `>=19.2.0 <20.0.0`  |
 | `react-dom`              | `>=19.2.0 <20.0.0`  |
-| `@tanstack/react-router` | `>=1.168.14 <2.0.0` |
+| `@tanstack/react-router` | `>=1.170.46 <2.0.0` |
 
 ## Usage
 
