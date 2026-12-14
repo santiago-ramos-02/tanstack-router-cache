@@ -361,7 +361,7 @@ function createCachedRouteData(
     ...next,
     createdAt: current?.createdAt ?? next.createdAt ?? now,
     lastVisibleAt: next.lastVisibleAt ?? now,
-  } satisfies CachedRouteData;
+  };
 }
 
 function getNextCachedRoutesState(params: {
