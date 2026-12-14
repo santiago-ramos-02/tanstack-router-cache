@@ -49,7 +49,7 @@ const EVENT_NAMES = [
 const EVENT_BUCKET_KEYS = ["on", "once"] as const;
 
 class RouterCacheEvent {
-  private static instance: RouterCacheEvent;
+  private static instance: RouterCacheEvent | undefined;
   private readonly listeners: ListenerStore = {
     activeChange: new Set<EventHandler<"activeChange">>(),
     cachedNavigationCancel: new Set<EventHandler<"cachedNavigationCancel">>(),

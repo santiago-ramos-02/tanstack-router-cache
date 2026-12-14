@@ -72,7 +72,7 @@ function buildSnapshot(cachedRoutes: CachedRoutes, visiblePathname: string) {
   };
 }
 
-function getDebugWindow() {
+function getDebugWindow(): (Window & typeof globalThis) | undefined {
   return globalThis.window;
 }
 

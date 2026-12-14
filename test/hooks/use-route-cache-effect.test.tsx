@@ -29,6 +29,13 @@ const controls: ControlsShape = {
   setMode: null,
 };
 
+/** Forgets the setters of the previous render, which the harness registers again when it renders. */
+function resetControls() {
+  controls.setDep = null;
+  controls.setLabel = null;
+  controls.setMode = null;
+}
+
 function Probe({ dep, label }: { dep: string; label: string }) {
   // `label` is deliberately not a dependency: it must reach the callback only
   // when the effect runs for another reason.
@@ -72,9 +79,7 @@ const routeTree = rootRoute.addChildren([probeRoute]);
 async function renderProbe(mode: ActivityMode = "visible") {
   setupCalls.length = 0;
   cleanupCalls.length = 0;
-  controls.setDep = null;
-  controls.setLabel = null;
-  controls.setMode = null;
+  resetControls();
   initialMode = mode;
 
   const router = createRouter({

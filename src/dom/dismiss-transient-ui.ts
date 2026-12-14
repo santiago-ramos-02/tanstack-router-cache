@@ -48,7 +48,7 @@ function getOrCreateDocumentState(
     });
 
     state.observer.observe(
-      documentObject.body ?? documentObject.documentElement,
+      documentObject.querySelector("body") ?? documentObject.documentElement,
       {
         childList: true,
         subtree: true,
