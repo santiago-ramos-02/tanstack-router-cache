@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   RouterCacheProvider,
   useRouterCacheContext,
-} from "../../src/contexts/router-cache";
+} from "../../src/router-cache";
 
 function LoopingNonRouterCacheRouteWriter() {
   const { cachedRoutes, setCachedRoutes } = useRouterCacheContext();

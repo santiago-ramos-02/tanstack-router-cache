@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldRestoreCachedHref } from "../../src/components/restore-cached-href";
+import { shouldRestoreCachedHref } from "../../src/navigation";
 
 describe("shouldRestoreCachedHref", () => {
   it("does not restore when the active route only changes search params", () => {
@@ -9,7 +9,7 @@ describe("shouldRestoreCachedHref", () => {
         cachedHref: "/ejecucion?ejecucion_search=abc",
         currentHref: "/ejecucion?ejecucion_search=abcd",
         currentPathname: "/ejecucion",
-        isRouteCacheEnabled: true,
+        cacheEnabled: true,
         previousPathname: "/ejecucion",
       })
     ).toBe(false);
@@ -21,7 +21,7 @@ describe("shouldRestoreCachedHref", () => {
         cachedHref: "/ejecucion?ejecucion_search=abc",
         currentHref: "/ejecucion",
         currentPathname: "/ejecucion",
-        isRouteCacheEnabled: true,
+        cacheEnabled: true,
         previousPathname: "/consulta",
       })
     ).toBe(true);
@@ -33,7 +33,7 @@ describe("shouldRestoreCachedHref", () => {
         cachedHref: "/ejecucion?ejecucion_search=abc",
         currentHref: "/ejecucion?ejecucion_search=xyz",
         currentPathname: "/ejecucion",
-        isRouteCacheEnabled: true,
+        cacheEnabled: true,
         previousPathname: "/consulta",
       })
     ).toBe(false);
@@ -42,9 +42,10 @@ describe("shouldRestoreCachedHref", () => {
   it("does not restore when no cached href is stored", () => {
     expect(
       shouldRestoreCachedHref({
+        cachedHref: undefined,
         currentHref: "/ejecucion",
         currentPathname: "/ejecucion",
-        isRouteCacheEnabled: true,
+        cacheEnabled: true,
         previousPathname: "/consulta",
       })
     ).toBe(false);
@@ -56,7 +57,7 @@ describe("shouldRestoreCachedHref", () => {
         cachedHref: "/ejecucion?ejecucion_search=abc",
         currentHref: "/ejecucion",
         currentPathname: "/ejecucion",
-        isRouteCacheEnabled: false,
+        cacheEnabled: false,
         previousPathname: "/consulta",
       })
     ).toBe(false);

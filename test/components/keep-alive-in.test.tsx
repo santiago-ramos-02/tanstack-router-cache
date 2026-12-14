@@ -1,9 +1,8 @@
 import type { RouterEvents } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import RouteCacheManager from "../../src/components/route-cache-manager";
+import { RouteCacheManager } from "../../src/route-cache-manager";
 
 const SUCCESS_STATUS_CODE = 200;
 
@@ -40,6 +39,16 @@ const routerSubscription = {
       unsubscribeBeforeNavigate();
     };
   }),
+};
+
+// The imperative methods every router has, which a snapshot binds back to it.
+const routerMethods = {
+  buildLocation: vi.fn(),
+  commitLocation: vi.fn(),
+  invalidate: vi.fn(),
+  loadRouteChunk: vi.fn(),
+  navigate: vi.fn(),
+  preloadRoute: vi.fn(),
 };
 
 const routerState: MockRouterState = {
@@ -112,31 +121,21 @@ vi.mock("@tanstack/react-router", () => ({
     }),
 }));
 
-vi.mock("../../src/contexts/router-cache", () => ({
+vi.mock("../../src/router-cache", () => ({
   useRouterCacheContext: () => routerCacheContext,
 }));
 
-vi.mock("../../src/hooks/use-router-cache-debug", () => ({
-  useRouterCacheDebug: () => {},
-}));
-
-vi.mock("../../src/components/cached-outlet", () => ({
-  default: ({ routeId }: { routeId: string }) => (
-    <div data-testid={`cached-${routeId}`}>cached route</div>
-  ),
-}));
-
-vi.mock("../../src/components/off-screen", () => ({
-  default: ({
-    children,
+vi.mock("../../src/cached-route-view", () => ({
+  CachedRouteView: ({
     effectMode,
     mode,
     pathname,
+    rootRouteId,
   }: {
-    children: ReactNode;
-    effectMode?: "keep-alive" | "pause";
+    effectMode: "keep-alive" | "pause";
     mode: "hidden" | "visible";
     pathname: string;
+    rootRouteId: string;
   }) => (
     <div
       data-effect-mode={effectMode}
@@ -144,13 +143,9 @@ vi.mock("../../src/components/off-screen", () => ({
       data-pathname={pathname}
       data-testid={`offscreen-${pathname}`}
     >
-      {children}
+      <div data-testid={`cached-${rootRouteId}`}>cached route</div>
     </div>
   ),
-}));
-
-vi.mock("../../src/components/restore-cached-href", () => ({
-  shouldRestoreCachedHref: () => false,
 }));
 
 function createRouterCacheMatch(overrides: Record<string, unknown> = {}) {
@@ -429,6 +424,7 @@ describe("RouteCacheManager", () => {
 
     routerState.router = {
       ...routerSubscription,
+      ...routerMethods,
       stores: {
         __store: createRouterStore({
           location: routerState.location,
@@ -488,6 +484,7 @@ describe("RouteCacheManager", () => {
 
     routerState.router = {
       ...routerSubscription,
+      ...routerMethods,
       navigate: vi.fn(function navigate(this: unknown) {
         navigateThis = this;
       }),

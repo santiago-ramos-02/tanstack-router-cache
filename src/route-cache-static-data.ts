@@ -2,13 +2,18 @@ import type { StaticDataRouteOption } from "@tanstack/react-router";
 
 import type { RouteCacheEffectMode, RouteCacheStaticOption } from "./types";
 
-const DEFAULT_ROUTE_CACHE_MAX_AGE = Number.POSITIVE_INFINITY;
-const DEFAULT_ROUTE_CACHE_EFFECT_MODE: RouteCacheEffectMode = "pause";
+/** The key of a cached route: its pathname without trailing slashes. */
+export function normalizeCachedRoutePathname(pathname: string) {
+  if (pathname === "/") {
+    return pathname;
+  }
 
-type CachedRouteTiming = {
-  createdAt?: number;
-  staticData: StaticDataRouteOption;
-};
+  let end = pathname.length;
+  while (end > 0 && pathname[end - 1] === "/") {
+    end -= 1;
+  }
+  return pathname.slice(0, end);
+}
 
 function getRouteCacheOptions(
   staticData: StaticDataRouteOption | undefined
@@ -19,9 +24,7 @@ function getRouteCacheOptions(
     return {};
   }
 
-  if (routeCache && typeof routeCache === "object") {
-    return routeCache;
-  }
+  return routeCache === false ? undefined : routeCache;
 }
 
 /**
@@ -92,46 +95,29 @@ export function defineRouteCache(
 export function isRouteCacheEnabled(
   staticData: StaticDataRouteOption | undefined
 ) {
-  return Boolean(getRouteCacheOptions(staticData));
+  return getRouteCacheOptions(staticData) !== undefined;
 }
 
 export function getRouteCacheEffectMode(
   staticData: StaticDataRouteOption | undefined
 ): RouteCacheEffectMode {
-  return getRouteCacheOptions(staticData)?.effectMode === "keep-alive"
-    ? "keep-alive"
-    : DEFAULT_ROUTE_CACHE_EFFECT_MODE;
+  return getRouteCacheOptions(staticData)?.effectMode ?? "pause";
 }
 
-function normalizeRouteCacheMaxAge(maxAge: number | undefined) {
-  if (typeof maxAge !== "number" || Number.isNaN(maxAge)) {
-    return DEFAULT_ROUTE_CACHE_MAX_AGE;
-  }
-
-  if (!Number.isFinite(maxAge)) {
-    return DEFAULT_ROUTE_CACHE_MAX_AGE;
-  }
-
-  return Math.max(maxAge, 0);
-}
-
-function getRouteCacheMaxAge(staticData: StaticDataRouteOption | undefined) {
-  return normalizeRouteCacheMaxAge(getRouteCacheOptions(staticData)?.maxAge);
-}
-
+/** A route with a finite `maxAge` is stale once it is older than that. */
 export function isCachedRouteStale(
-  route: CachedRouteTiming | undefined,
+  route: { createdAt?: number; staticData: StaticDataRouteOption } | undefined,
   now = Date.now()
 ) {
   if (!route) {
     return false;
   }
 
-  const maxAge = getRouteCacheMaxAge(route.staticData);
+  const maxAge = getRouteCacheOptions(route.staticData)?.maxAge;
 
-  if (maxAge === DEFAULT_ROUTE_CACHE_MAX_AGE) {
+  if (maxAge === undefined || !Number.isFinite(maxAge)) {
     return false;
   }
 
-  return now - (route.createdAt ?? now) > maxAge;
+  return now - (route.createdAt ?? now) > Math.max(maxAge, 0);
 }

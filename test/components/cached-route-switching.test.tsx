@@ -10,7 +10,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { RouterCacheOutlet, RouterCacheProvider } from "../../src";
-import { useRouteCacheEffect } from "../../src/hooks/use-route-cache-effect";
+import { useRouteCacheEffect } from "../../src/route-activity";
 
 const effectLog: string[] = [];
 let managerRenders = 0;

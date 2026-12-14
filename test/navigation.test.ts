@@ -1,7 +1,7 @@
 import type { RouteMatch } from "@tanstack/react-router";
 import { describe, expect, test } from "vitest";
 
-import { presentRouterMatches } from "../src/components/route-cache-manager";
+import { presentRouterMatches } from "../src/navigation";
 
 const match: RouteMatch<
   string,

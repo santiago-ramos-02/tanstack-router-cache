@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   RouterCacheProvider,
   useRouterCacheContext,
-} from "../../src/contexts/router-cache";
+} from "../../src/router-cache";
 import type {
   CachedRoutes,
   RouterCacheContextState,
-} from "../../src/contexts/router-cache";
+} from "../../src/router-cache";
 
 const START = 1_000_000;
 const MAX_AGE = 1000;

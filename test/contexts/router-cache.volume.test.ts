@@ -5,8 +5,8 @@ import { describe, expect, test } from "vitest";
 import {
   RouterCacheProvider,
   useRouterCacheContext,
-} from "../../src/contexts/router-cache";
-import type { CachedRoutes } from "../../src/contexts/router-cache";
+} from "../../src/router-cache";
+import type { CachedRoutes } from "../../src/router-cache";
 
 const CONSULTA_ROUTE_COUNT = 1000;
 const VALIDACION_ROUTE_COUNT = 600;

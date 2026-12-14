@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import OffScreen from "../../src/components/off-screen";
+import { OffScreen } from "../../src/cached-route-view";
 
 type OffScreenMode = "hidden" | "visible";
 const cleanupEscapeTrackers = new Set<() => void>();

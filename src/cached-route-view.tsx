@@ -1,28 +1,46 @@
-import { Activity, memo, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import { Match, RouterContextProvider } from "@tanstack/react-router";
+import {
+  Activity,
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { CSSProperties, ReactNode } from "react";
 
-import { RouteCacheActivityProvider } from "../contexts/route-cache-activity";
+import { RouteCacheActivityProvider } from "./route-activity";
+import type { RouterSnapshot } from "./router-cache";
 import {
   dismissTransientUi,
-  initializeTransientUiTracking,
   syncTransientUiRouteActivity,
-} from "../dom/dismiss-transient-ui";
-import type { ActivityMode, RouteCacheEffectMode } from "../types";
+} from "./transient-ui";
+import type { ActivityMode, RouteCacheEffectMode } from "./types";
 
-export type OffScreenInProps = {
-  mode: ActivityMode;
+type OffScreenProps = {
   children: ReactNode;
-  containerRef?: RefObject<HTMLDivElement | null>;
   effectMode?: RouteCacheEffectMode;
-  pathname?: string;
+  mode: ActivityMode;
+  pathname: string;
 };
 
 const windowScrollPositions = new Map<string, { x: number; y: number }>();
+/**
+ * Content that loads after the route shows grows the page, so the scroll is
+ * restored again at these delays, in milliseconds, until the user scrolls.
+ */
 const IMMEDIATE_SCROLL_RESTORE_DELAY = 0;
 const EARLY_SCROLL_RESTORE_DELAY = 80;
 const MIDDLE_SCROLL_RESTORE_DELAY = 240;
 const LATE_SCROLL_RESTORE_DELAY = 600;
 const FINAL_SCROLL_RESTORE_DELAY = 1000;
+const SCROLL_RESTORE_DELAYS = [
+  IMMEDIATE_SCROLL_RESTORE_DELAY,
+  EARLY_SCROLL_RESTORE_DELAY,
+  MIDDLE_SCROLL_RESTORE_DELAY,
+  LATE_SCROLL_RESTORE_DELAY,
+  FINAL_SCROLL_RESTORE_DELAY,
+];
 const SCROLL_TRACKING_INTERVAL_MS = 200;
 const SCROLL_KEYS = new Set([
   " ",
@@ -35,13 +53,6 @@ const SCROLL_KEYS = new Set([
   "PageDown",
   "PageUp",
 ]);
-const SCROLL_RESTORE_DELAYS = [
-  IMMEDIATE_SCROLL_RESTORE_DELAY,
-  EARLY_SCROLL_RESTORE_DELAY,
-  MIDDLE_SCROLL_RESTORE_DELAY,
-  LATE_SCROLL_RESTORE_DELAY,
-  FINAL_SCROLL_RESTORE_DELAY,
-] as const;
 
 /**
  * A hidden route whose effects are still connected keeps its layout. Its
@@ -65,14 +76,6 @@ const HIDDEN_CONNECTED_STYLE = {
 /** A hidden route whose effects are disconnected leaves the layout. */
 const HIDDEN_DISCONNECTED_STYLE = { display: "none" } satisfies CSSProperties;
 
-function containerStyle(mode: ActivityMode, isHiddenConnected: boolean) {
-  if (mode === "visible") {
-    return;
-  }
-
-  return isHiddenConnected ? HIDDEN_CONNECTED_STYLE : HIDDEN_DISCONNECTED_STYLE;
-}
-
 /**
  * Runs `callback` in a task after the next frame paints, the way React renders
  * hidden content at a lower priority than what the user sees. Returns its
@@ -80,9 +83,9 @@ function containerStyle(mode: ActivityMode, isHiddenConnected: boolean) {
  */
 function scheduleAfterPaint(callback: () => void) {
   let isCancelled = false;
-  let timeoutId: ReturnType<typeof globalThis.setTimeout> | undefined;
-  const frameId = globalThis.requestAnimationFrame(() => {
-    timeoutId = globalThis.setTimeout(() => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const frameId = requestAnimationFrame(() => {
+    timeoutId = setTimeout(() => {
       if (!isCancelled) {
         callback();
       }
@@ -91,24 +94,24 @@ function scheduleAfterPaint(callback: () => void) {
 
   return () => {
     isCancelled = true;
-    globalThis.cancelAnimationFrame(frameId);
-    globalThis.clearTimeout(timeoutId);
+    cancelAnimationFrame(frameId);
+    clearTimeout(timeoutId);
   };
 }
-
-type RetainedRouteProps = {
-  children: ReactNode;
-  effectMode: RouteCacheEffectMode;
-  mode: ActivityMode;
-};
 
 /**
  * The retained subtree. A memo boundary, so it renders only when its own mode
  * changes, never because its container did.
  */
-function RetainedSubtree(props: Readonly<RetainedRouteProps>) {
-  const { children, effectMode, mode } = props;
-
+function RetainedRouteContent({
+  children,
+  effectMode,
+  mode,
+}: Readonly<{
+  children: ReactNode;
+  effectMode: RouteCacheEffectMode;
+  mode: ActivityMode;
+}>) {
   return effectMode === "keep-alive" ? (
     children
   ) : (
@@ -116,17 +119,16 @@ function RetainedSubtree(props: Readonly<RetainedRouteProps>) {
   );
 }
 
-const RetainedRoute = memo(RetainedSubtree);
+const RetainedRoute = memo(RetainedRouteContent);
 
-export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
-  const {
-    mode,
-    children,
-    containerRef,
-    effectMode = "pause",
-    pathname,
-  } = props;
-  const localContainerRef = useRef<HTMLDivElement | null>(null);
+/** The container of one retained route, shown or hidden by `mode`. */
+export function OffScreen({
+  children,
+  effectMode = "pause",
+  mode,
+  pathname,
+}: Readonly<OffScreenProps>) {
+  const containerRef = useRef<HTMLDivElement>(null);
   // The mode the retained subtree is in. Revealing a route shows it in the
   // navigation's commit. Hiding one only hides its container there; the
   // subtree is retired (effects disconnected, transient UI dismissed) in a
@@ -145,27 +147,7 @@ export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
     mode === "hidden" &&
     (effectMode === "keep-alive" || subtreeMode === "visible");
 
-  const attachContainerRef = (node: HTMLDivElement | null) => {
-    localContainerRef.current = node;
-
-    if (containerRef) {
-      containerRef.current = node;
-    }
-  };
-
   useLayoutEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-
-    initializeTransientUiTracking(document);
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!pathname) {
-      return;
-    }
-
     syncTransientUiRouteActivity(pathname, mode);
   }, [mode, pathname]);
 
@@ -182,30 +164,28 @@ export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
       return;
     }
 
-    const container = localContainerRef.current;
+    const container = containerRef.current;
 
     return scheduleAfterPaint(() => {
-      if (pathname) {
-        dismissTransientUi(container, pathname);
-      }
-
+      dismissTransientUi(container, pathname);
       setRetainedMode("hidden");
     });
   }, [mode, pathname, subtreeMode]);
 
   // A route unmounted before it is retired dismisses its transient UI then.
   useLayoutEffect(() => {
-    const container = localContainerRef.current;
+    const container = containerRef.current;
 
     return () => {
-      if (pathname && subtreeModeRef.current === "visible") {
+      if (subtreeModeRef.current === "visible") {
         dismissTransientUi(container, pathname);
       }
     };
   }, [pathname]);
 
+  // Restores the window scroll of the route each time it becomes visible.
   useLayoutEffect(() => {
-    if (typeof globalThis === "undefined" || !pathname) {
+    if (mode === "hidden") {
       return;
     }
 
@@ -215,65 +195,61 @@ export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
         y: globalThis.scrollY,
       });
     };
-
-    if (mode === "hidden") {
-      return;
-    }
-
     const savedPosition = windowScrollPositions.get(pathname);
-    // One signal owns every listener, timer and frame of this visit, so each
-    // way out of the effect releases them the same way.
+    // One signal owns every listener of this visit, so each way out of the
+    // effect releases them the same way.
     const visit = new AbortController();
     const { signal } = visit;
     let userRequestedScroll = false;
     // The timer runs for the whole visit but records only once tracking
     // starts, so a restored route is not overwritten before it is restored.
     let isTrackingScroll = false;
-    const scrollTrackingIntervalId = globalThis.setInterval(() => {
+    const scrollTrackingIntervalId = setInterval(() => {
       if (isTrackingScroll) {
         saveScrollPosition();
       }
     }, SCROLL_TRACKING_INTERVAL_MS);
-    const startScrollTracking = () => {
-      isTrackingScroll = true;
-    };
-    const handleScroll = () => {
-      if (!savedPosition || userRequestedScroll) {
-        saveScrollPosition();
-      }
-    };
     const markUserRequestedScroll = () => {
       userRequestedScroll = true;
     };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (SCROLL_KEYS.has(event.key)) {
-        markUserRequestedScroll();
-      }
-    };
 
     // oxlint-disable-next-line github/prefer-observers -- Exact window scroll coordinates cannot be observed with IntersectionObserver.
-    globalThis.addEventListener("scroll", handleScroll, { signal });
-    globalThis.addEventListener("wheel", markUserRequestedScroll, {
-      passive: true,
-      signal,
-    });
-    globalThis.addEventListener("touchstart", markUserRequestedScroll, {
-      passive: true,
-      signal,
-    });
+    globalThis.addEventListener(
+      "scroll",
+      () => {
+        if (!savedPosition || userRequestedScroll) {
+          saveScrollPosition();
+        }
+      },
+      { signal }
+    );
+    for (const type of ["wheel", "touchstart"] as const) {
+      globalThis.addEventListener(type, markUserRequestedScroll, {
+        passive: true,
+        signal,
+      });
+    }
     globalThis.addEventListener("pointerdown", markUserRequestedScroll, {
       signal,
     });
-    globalThis.addEventListener("keydown", handleKeyDown, { signal });
+    globalThis.addEventListener(
+      "keydown",
+      (event) => {
+        if (SCROLL_KEYS.has(event.key)) {
+          markUserRequestedScroll();
+        }
+      },
+      { signal }
+    );
 
     if (!savedPosition) {
       // A first visit starts where the router puts it, at the top. The window
       // still holds the scroll of the page navigated from, so it is not saved
       // now: saving it would restore that page's scroll here once the route
       // turns visible again. Tracking records this route's own scroll.
-      startScrollTracking();
+      isTrackingScroll = true;
       return () => {
-        globalThis.clearInterval(scrollTrackingIntervalId);
+        clearInterval(scrollTrackingIntervalId);
         visit.abort();
       };
     }
@@ -285,34 +261,35 @@ export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
 
       globalThis.scrollTo(savedPosition.x, savedPosition.y);
       saveScrollPosition();
-      startScrollTracking();
+      isTrackingScroll = true;
     };
 
-    const timeoutIds: ReturnType<typeof globalThis.setTimeout>[] = [];
-    let rafId = globalThis.requestAnimationFrame(() => {
-      rafId = globalThis.requestAnimationFrame(() => {
+    const timeoutIds: ReturnType<typeof setTimeout>[] = [];
+    let frameId = requestAnimationFrame(() => {
+      frameId = requestAnimationFrame(() => {
         restoreScrollPosition();
         for (const delay of SCROLL_RESTORE_DELAYS) {
-          timeoutIds.push(globalThis.setTimeout(restoreScrollPosition, delay));
+          timeoutIds.push(setTimeout(restoreScrollPosition, delay));
         }
       });
     });
 
     return () => {
-      globalThis.cancelAnimationFrame(rafId);
+      cancelAnimationFrame(frameId);
       for (const timeoutId of timeoutIds) {
-        globalThis.clearTimeout(timeoutId);
+        clearTimeout(timeoutId);
       }
-      globalThis.clearInterval(scrollTrackingIntervalId);
+      clearInterval(scrollTrackingIntervalId);
       visit.abort();
     };
   }, [mode, pathname]);
 
-  const retainedRoute = (
-    <RetainedRoute effectMode={effectMode} mode={subtreeMode}>
-      {children}
-    </RetainedRoute>
-  );
+  let style: CSSProperties | undefined;
+  if (mode === "hidden") {
+    style = isHiddenConnected
+      ? HIDDEN_CONNECTED_STYLE
+      : HIDDEN_DISCONNECTED_STYLE;
+  }
 
   return (
     <div
@@ -323,19 +300,53 @@ export default function OffScreenIn(props: Readonly<OffScreenInProps>) {
       data-router-cache-mode={mode}
       data-router-cache-pathname={pathname}
       inert={isHiddenConnected}
-      ref={attachContainerRef}
-      style={containerStyle(mode, isHiddenConnected)}
+      ref={containerRef}
+      style={style}
     >
-      {pathname ? (
-        // The activity context follows the navigation: the hooks that read it
-        // learn the route is hidden as soon as the user leaves it. Only those
-        // hooks render then; the retained subtree waits for the retire.
-        <RouteCacheActivityProvider mode={mode} pathname={pathname}>
-          {retainedRoute}
-        </RouteCacheActivityProvider>
-      ) : (
-        retainedRoute
-      )}
+      {/* Only the hooks that read the activity render when the user leaves;
+          the retained subtree waits for the retire. */}
+      <RouteCacheActivityProvider mode={mode} pathname={pathname}>
+        <RetainedRoute effectMode={effectMode} mode={subtreeMode}>
+          {children}
+        </RetainedRoute>
+      </RouteCacheActivityProvider>
     </div>
   );
 }
+
+/**
+ * One retained route view. It is a memo boundary so a navigation renders only
+ * the views whose mode changes; the others keep their element and are never
+ * reconciled. The outlet element is kept too, so a mode change does not hand
+ * the retained subtree new children.
+ */
+function CachedRouteViewContent({
+  effectMode,
+  mode,
+  pathname,
+  rootRouteId,
+  routerSnapshot,
+}: Readonly<{
+  effectMode: RouteCacheEffectMode;
+  mode: ActivityMode;
+  pathname: string;
+  rootRouteId: string;
+  routerSnapshot: RouterSnapshot;
+}>) {
+  const outlet = useMemo(
+    () => (
+      <RouterContextProvider router={routerSnapshot}>
+        <Match routeId={rootRouteId} />
+      </RouterContextProvider>
+    ),
+    [rootRouteId, routerSnapshot]
+  );
+
+  return (
+    <OffScreen effectMode={effectMode} mode={mode} pathname={pathname}>
+      {outlet}
+    </OffScreen>
+  );
+}
+
+export const CachedRouteView = memo(CachedRouteViewContent);

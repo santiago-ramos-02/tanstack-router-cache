@@ -1,43 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 
-import { useEventListener } from "../../src/hooks/use-event-listener";
-import { useRouteCacheNavigation } from "../../src/hooks/use-route-cache-navigation";
-
-const capturedListeners: ReturnType<
-  typeof useEventListener
->["eventListener"][] = [];
-
-function Wrapper({ children }: { children: ReactNode }) {
-  const { eventListener } = useEventListener();
-
-  useEffect(() => {
-    capturedListeners.push(eventListener);
-    return () => {
-      const index = capturedListeners.indexOf(eventListener);
-      if (index !== -1) {
-        capturedListeners.splice(index, 1);
-      }
-    };
-  }, [eventListener]);
-
-  return children;
-}
-
-function getCapturedListener() {
-  return capturedListeners.at(-1) ?? null;
-}
+import { useRouteCacheNavigation } from "../../src/cache-hooks";
+import { emit } from "../../src/events";
 
 describe("useRouteCacheNavigation", () => {
   it("tracks cached navigation lifecycle events", () => {
-    const { result } = renderHook(() => useRouteCacheNavigation(), {
-      wrapper: Wrapper,
-    });
+    const { result } = renderHook(() => useRouteCacheNavigation());
 
     act(() => {
-      getCapturedListener()?.emit("cachedNavigationStart", {
+      emit("cachedNavigationStart", {
         pathname: "/consulta",
         startedAt: 100,
       });
@@ -50,7 +22,7 @@ describe("useRouteCacheNavigation", () => {
     expect(result.current.lastCompletedNavigation).toBeNull();
 
     act(() => {
-      getCapturedListener()?.emit("cachedNavigationComplete", {
+      emit("cachedNavigationComplete", {
         pathname: "/consulta",
         startedAt: 100,
         duration: 220,
@@ -70,16 +42,14 @@ describe("useRouteCacheNavigation", () => {
   });
 
   it("clears the active cached navigation on cancel", () => {
-    const { result } = renderHook(() => useRouteCacheNavigation(), {
-      wrapper: Wrapper,
-    });
+    const { result } = renderHook(() => useRouteCacheNavigation());
 
     act(() => {
-      getCapturedListener()?.emit("cachedNavigationStart", {
+      emit("cachedNavigationStart", {
         pathname: "/radicacion",
         startedAt: 50,
       });
-      getCapturedListener()?.emit("cachedNavigationCancel", {
+      emit("cachedNavigationCancel", {
         pathname: "/radicacion",
         startedAt: 50,
       });

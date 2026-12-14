@@ -9,8 +9,10 @@ import { act, render } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { RouteCacheActivityProvider } from "../../src/contexts/route-cache-activity";
-import { useRouteCacheEffect } from "../../src/hooks/use-route-cache-effect";
+import {
+  RouteCacheActivityProvider,
+  useRouteCacheEffect,
+} from "../../src/route-activity";
 import type { ActivityMode } from "../../src/types";
 
 const setupCalls: string[] = [];

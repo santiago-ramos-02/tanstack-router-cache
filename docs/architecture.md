@@ -14,7 +14,7 @@ flowchart TD
   manager["Cache manager"]
   live["Live Outlet"]
   cache["CachedRoutes map"]
-  cachedOutlet["CachedOutlet"]
+  cachedView["CachedRouteView"]
   snapshot["Router snapshot"]
   activity["React Activity container"]
   hooks["Hooks and debug API"]
@@ -24,8 +24,8 @@ flowchart TD
   outlet --> manager
   manager --> live
   manager --> cache
-  cache --> cachedOutlet
-  cachedOutlet --> snapshot
+  cache --> cachedView
+  cachedView --> snapshot
   snapshot --> activity
   manager --> hooks
 ```
@@ -37,10 +37,10 @@ flowchart TD
 | `RouterCacheProvider` | Owns cache state, cache limits, scope resets, and errored-route tracking. |
 | `RouterCacheOutlet` | Replaces TanStack Router's outlet for the route branch that can be cached. |
 | Cache manager | Reads live router state, decides whether to render the live outlet or cached outlets, and synchronizes cache entries. |
-| `CachedOutlet` | Renders a cached route from a stored router snapshot and match id. |
+| `CachedRouteView` | Renders a cached route from its stored router snapshot and root route id, inside `OffScreen`. |
 | `OffScreen` | Marks cached content as `visible` or `hidden`, using React `Activity` in `"pause"` mode or retained hidden DOM in `"keep-alive"` mode. |
-| Event listener | Emits route activity and cached-navigation lifecycle events used by hooks. |
-| Debug hook | Exposes development diagnostics on `window.__TANSTACK_ROUTER_CACHE_DEBUG__`. |
+| Event bus | Carries route activity and cached-navigation lifecycle events from the manager to the hooks. |
+| Debug API | Exposes development diagnostics on `window.__TANSTACK_ROUTER_CACHE_DEBUG__`. |
 | Transient UI tracker | Tracks external UI added outside the route container and hides or restores it with the owning route. |
 
 ## Route lifecycle
@@ -168,7 +168,7 @@ flowchart TD
   snapshotStores["Snapshot stores"]
   liveMethods["Bound live methods"]
   routerSnapshot["Router snapshot"]
-  cachedOutlet["CachedOutlet"]
+  cachedView["CachedRouteView"]
   match["Match by cached rootRouteId"]
 
   liveRouter --> matches
@@ -178,17 +178,17 @@ flowchart TD
   liveRouter --> liveMethods
   snapshotStores --> routerSnapshot
   liveMethods --> routerSnapshot
-  routerSnapshot --> cachedOutlet
-  cachedOutlet --> match
+  routerSnapshot --> cachedView
+  cachedView --> match
 ```
 
 The snapshot owns isolated stores for the current matches, location, resolved location, and match stores. It also keeps selected live router methods bound to the real router, including `navigate`, `invalidate`, `preloadRoute`, and location builders.
 
 When the cached entry is refreshed, the cache manager updates those snapshot stores in place. This lets route hooks read current match and search data without remounting the retained route tree. Imperative router actions still call through to the real router.
 
-The router renews every match on each navigation, even when its data is the same. The snapshot shares each new match with the one it already holds, as the router's structural sharing does: what did not change keeps its identity, and a match whose data did not change stays the same object. The load bookkeeping the router renews on every load (`abortController`, `updatedAt`, `_nonReactive`) is carried into it without publishing a change. TanStack Router's `Match` renders its route again for every new match object, and a runtime without React's bailout on an element it already rendered, such as TanStack Redact, would then render the whole route each time it is revealed. A match whose data changed, such as a new search or loader data, is published as before.
+The router renews every match on each navigation, even when its data is the same. The snapshot shares each new match with the one it already holds, as the router's structural sharing does: what did not change keeps its identity, and a match whose data did not change stays the same object. The load bookkeeping the router renews on every load (`abortController`, `updatedAt`) is carried into it without publishing a change. TanStack Router's `Match` renders its route again for every new match object, and a runtime without React's bailout on an element it already rendered, such as TanStack Redact, would then render the whole route each time it is revealed. A match whose data changed, such as a new search or loader data, is published as before.
 
-`CachedOutlet` renders that snapshot like this:
+`CachedRouteView` renders that snapshot like this:
 
 ```tsx
 <RouterContextProvider router={routerSnapshot}>
@@ -263,7 +263,7 @@ A ready cached destination is shown as soon as the navigation starts. Otherwise 
 
 ## Rendering model
 
-Every ready cached entry is rendered through `CachedRouteView`, a memo boundary around `OffScreen` that keeps its `CachedOutlet` element across renders.
+Every ready cached entry is rendered through `CachedRouteView`, a memo boundary around `OffScreen` that keeps its outlet element across renders.
 
 A route mounts once, on its first visit. When the destination resolves with `routeCache` enabled and has no entry yet, the manager creates its snapshot during that render and renders it through a `CachedRouteView` in the same keyed list as the retained views. The cache then stores that same snapshot, so the entry takes the first visit's place without remounting it. A route still loading (with a pending component) or not cached renders in the live outlet, keyed by the pathname of the matches the router renders, so a route being left keeps its outlet until the destination resolves. With `maxEntries` set to `0` nothing is retained and every visit renders in the live outlet.
 
@@ -470,7 +470,7 @@ This keeps cached list filters, tabs, anchors, or search state aligned with the 
 
 ## Events and hooks
 
-The package uses a singleton internal event bus.
+The package uses one internal event bus: the manager emits and the hooks listen.
 
 ```mermaid
 flowchart LR
