@@ -149,8 +149,6 @@ describe("hidden cached route work", () => {
 
     await afterNextPaint();
 
-    // After the reveal, the route it left is retired: its effects disconnect.
-    // No other retained route runs at any point.
     expect(timeline.indexOf("disconnect:tramite")).toBeGreaterThan(
       revealCommitEnd - 1
     );
@@ -166,8 +164,6 @@ describe("hidden cached route work", () => {
     await navigateTo(router, "/datos");
     await afterNextPaint();
 
-    // Revealing reconnects the route's effects and retiring disconnects them.
-    // Neither renders a component whose props and state did not change.
     expect(timeline).toContain("connect:datos");
     expect(timeline).toContain("disconnect:tramite");
     expect(timeline.filter((entry) => entry.startsWith("render:"))).toEqual([]);
@@ -202,7 +198,6 @@ describe("hidden cached route work", () => {
 
     await afterNextPaint();
 
-    // Once retired, its effects are disconnected and it leaves the layout.
     expect(timeline.indexOf("disconnect:tramite")).toBeGreaterThan(
       timeline.indexOf("connect:datos")
     );

@@ -213,7 +213,6 @@ describe("RouterCacheOutlet single mount", () => {
 
     await finishNavigation(otherLoad, navigation);
 
-    // The first visit mounts once, straight into its retained view.
     expect(screen.getAllByTestId("other-page")).toHaveLength(1);
     expect(visibleView("other")).toHaveAttribute(
       "data-router-cache-mode",
@@ -231,8 +230,6 @@ describe("RouterCacheOutlet single mount", () => {
 
     await navigateTo(router, "/board");
 
-    // Returning reveals the retained board: the same instance subscribes
-    // again, and the route left is paused, not mounted again.
     expect(visibleView("board")).toHaveAttribute(
       "data-router-cache-mode",
       "visible"
@@ -300,7 +297,6 @@ describe("RouterCacheOutlet single mount", () => {
 
     await navigateTo(router, "/board");
 
-    // Nothing is retained, so returning mounts the board again.
     expect(document.querySelector("[data-router-cache-pathname]")).toBeNull();
     expect(screen.getAllByTestId("board-page")).toHaveLength(1);
     expect(screen.queryByTestId("other-page")).not.toBeInTheDocument();

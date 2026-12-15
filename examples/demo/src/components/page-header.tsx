@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** How each demo page opens: what it is, what to try, and whether it keeps state. */
 export function PageHeader({
   badge,
   children,

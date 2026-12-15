@@ -218,7 +218,6 @@ describe("useRouteCacheEffect", () => {
 
     await setMode("hidden");
 
-    // The cleanup is the closure returned by the setup that ran.
     expect(cleanupCalls).toEqual(["a:one"]);
 
     await setMode("visible");

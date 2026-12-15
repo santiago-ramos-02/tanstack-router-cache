@@ -121,7 +121,6 @@ function RetainedRouteContent({
 
 const RetainedRoute = memo(RetainedRouteContent);
 
-/** The container of one retained route, shown or hidden by `mode`. */
 export function OffScreen({
   children,
   effectMode = "pause",
@@ -183,7 +182,6 @@ export function OffScreen({
     };
   }, [pathname]);
 
-  // Restores the window scroll of the route each time it becomes visible.
   useLayoutEffect(() => {
     if (mode === "hidden") {
       return;

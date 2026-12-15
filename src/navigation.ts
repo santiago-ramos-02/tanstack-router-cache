@@ -73,7 +73,6 @@ export function shouldRestoreCachedHref({
   );
 }
 
-/** The location the router shows and the matches it renders for it. */
 export function useRouterVisit() {
   const routerLocation = useRouterState({
     select: (state) => ({ ...state.location }),

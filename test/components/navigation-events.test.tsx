@@ -317,7 +317,6 @@ describe("RouterCacheOutlet navigation events", () => {
         expect(router.history.location.href).toBe("/search?page=3");
       });
 
-      // One entry for the revisit, carrying the cached href, and no loop.
       expect(router.history.length).toBe(lengthBeforeRevisit + 1);
       router.history.back();
       await waitFor(() => {
@@ -414,7 +413,6 @@ describe("RouterCacheOutlet navigation events", () => {
             "snapshot"
           );
         });
-        // Let any pending observer callback run.
         await act(async () => {
           await Promise.resolve();
         });
@@ -440,7 +438,6 @@ describe("RouterCacheOutlet navigation events", () => {
       probe.feedDeferred = createDeferred();
       await navigate(() => router.navigate({ to: "/feed" }));
 
-      // The cached view paints first while the stale loader revalidates.
       expect(screen.getByTestId("feed-page")).toHaveTextContent("1");
       expect(screen.getByTestId("feed-page")).toHaveAttribute(
         "data-kind",
