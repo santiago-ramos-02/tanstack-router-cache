@@ -41,7 +41,7 @@ flowchart TD
 | `OffScreen` | Marks cached content as `visible` or `hidden`, using React `Activity` in `"pause"` mode or retained hidden DOM in `"keep-alive"` mode. |
 | Event bus | Carries route activity and cached-navigation lifecycle events from the manager to the hooks. |
 | Debug API | Exposes development diagnostics on `window.__TANSTACK_ROUTER_CACHE_DEBUG__`. |
-| Transient UI tracker | Tracks external UI added outside the route container and hides or restores it with the owning route. |
+| Transient UI tracker | Tracks external UI added outside the app root and hides or restores it with the owning route. |
 
 ## Route lifecycle
 
@@ -299,7 +299,9 @@ flowchart TD
 
 `OffScreen` uses React `Activity` in the default `"pause"` effect mode. In `"keep-alive"` mode it hides the retained DOM directly, leaving child effects mounted.
 
-A hidden route whose effects are still connected (a `"keep-alive"` route, or a paused route not yet retired) keeps its layout. Its observers stay connected, and `display: none` would hand them every element at zero size: a virtualized list that measures its rows would then render all of them, or load another page each time the route is left. The wrapping element gets `content-visibility: hidden` instead, so the browser neither lays out nor paints its contents and their sizes stay as they were, and it takes no space, with `visibility: hidden`, `inert` and `aria-hidden` keeping it out of sight and reach, also where `content-visibility` is not supported. Once a paused route is retired, its effects are disconnected and the element gets `display: none`.
+A visible route's wrapping element is `display: contents`: it generates no box and imposes no layout, so the route's own elements are the children of the app's frame. A frame that centers its direct children (`*:mx-auto` with pages that set their own `max-w-*`), or lays them out as flex or grid items, lays a kept route out exactly as one that is not kept.
+
+A hidden route whose effects are still connected (a `"keep-alive"` route, or a paused route not yet retired) keeps its layout. Its observers stay connected, and `display: none` would hand them every element at zero size: a virtualized list that measures its rows would then render all of them, or load another page each time the route is left. The wrapping element becomes a block with `content-visibility: hidden` instead, so the browser neither lays out nor paints its contents and their sizes stay as they were, and it takes no space, with `visibility: hidden`, `inert` and `aria-hidden` keeping it out of sight and reach, also where `content-visibility` is not supported. Once a paused route is retired, its effects are disconnected and the element gets `display: none`.
 
 The wrapping element gets these attributes:
 
@@ -343,6 +345,8 @@ sequenceDiagram
 
 The hidden route container is not enough for every UI primitive. Popovers, menus, dialogs, tooltips, and command palettes often render into portals outside the route container.
 
+The tracker takes for a route's portal only an element added outside the app root while that route is visible. The app root is the child of `<body>` that holds the route containers (usually the element React renders into), so the library knows it without configuration. Portals render into `<body>`, beside it. What the app's own frame adds late around the routes, such as menu icons that finish loading or a menu group the person opens, belongs to no route and is never hidden. A portal rendered into an element inside the app root is not tracked either.
+
 ```mermaid
 sequenceDiagram
   participant Route as Visible route
@@ -369,7 +373,7 @@ External elements can opt out of this ownership behavior with:
 <div data-router-cache-persistent-external="true">...</div>
 ```
 
-Use it for UI that lives outside the cached routes but portals into the document while a route is visible, such as global navigation menus. A portal rendered from inside a cached route belongs to that route: React 19.3 hides it with the route regardless of this attribute.
+Use it for UI that lives outside the cached routes but portals into `<body>` while a route is visible, such as a global toaster. Elements inside the app root need no mark. A portal rendered from inside a cached route belongs to that route: React 19.3 hides it with the route regardless of this attribute.
 
 The package also stores window scroll positions by pathname. When a cached route becomes visible, it restores the saved window scroll position after two animation frames. A route's first visit has no saved position, so it stays where the router puts it, at the top: the window's scroll then still belongs to the page navigated from, and the route records only the scroll that follows.
 

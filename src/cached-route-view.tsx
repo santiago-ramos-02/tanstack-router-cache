@@ -13,6 +13,7 @@ import { RouteCacheActivityProvider } from "./route-activity";
 import type { RouterSnapshot } from "./router-cache";
 import {
   dismissTransientUi,
+  registerRouteContainer,
   syncTransientUiRouteActivity,
 } from "./transient-ui";
 import type { ActivityMode, RouteCacheEffectMode } from "./types";
@@ -55,6 +56,14 @@ const SCROLL_KEYS = new Set([
 ]);
 
 /**
+ * A visible route's container generates no box, so the route's own elements
+ * are the frame's children: the frame's flex, grid and child selectors (such
+ * as centering its direct children) lay out a kept route exactly as one that
+ * is not kept.
+ */
+const VISIBLE_STYLE = { display: "contents" } satisfies CSSProperties;
+
+/**
  * A hidden route whose effects are still connected keeps its layout. Its
  * observers (a virtualized list that measures its rows, a positioner) stay
  * connected, and `display: none` would hand them every element at zero size,
@@ -62,10 +71,13 @@ const SCROLL_KEYS = new Set([
  * `content-visibility: hidden` the browser neither lays out nor paints the
  * contents and their sizes stay as they were. The container takes no space,
  * and `visibility` and `inert` keep the route out of sight and reach, also
- * where `content-visibility` is not supported.
+ * where `content-visibility` is not supported. It needs a box of its own for
+ * that; turning the `contents` container into this box lays nothing out again
+ * while the contents are skipped, so their observers see no new sizes.
  */
 const HIDDEN_CONNECTED_STYLE = {
   contentVisibility: "hidden",
+  display: "block",
   flex: "none",
   height: 0,
   minHeight: 0,
@@ -145,6 +157,11 @@ export function OffScreen({
   const isHiddenConnected =
     mode === "hidden" &&
     (effectMode === "keep-alive" || subtreeMode === "visible");
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    return container ? registerRouteContainer(container) : undefined;
+  }, []);
 
   useLayoutEffect(() => {
     syncTransientUiRouteActivity(pathname, mode);
@@ -282,7 +299,7 @@ export function OffScreen({
     };
   }, [mode, pathname]);
 
-  let style: CSSProperties | undefined;
+  let style: CSSProperties = VISIBLE_STYLE;
   if (mode === "hidden") {
     style = isHiddenConnected
       ? HIDDEN_CONNECTED_STYLE
@@ -292,7 +309,6 @@ export function OffScreen({
   return (
     <div
       aria-hidden={isHiddenConnected ? true : undefined}
-      className="flex min-h-full w-full flex-1 flex-col"
       data-router-cache-container="true"
       data-router-cache-effect-mode={effectMode}
       data-router-cache-mode={mode}

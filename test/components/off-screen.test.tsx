@@ -169,6 +169,45 @@ function StructuralShellFixture({ mode }: Readonly<{ mode: OffScreenMode }>) {
   );
 }
 
+function AppFrameFixture({ mode }: Readonly<{ mode: OffScreenMode }>) {
+  const [isGroupOpen, setIsGroupOpen] = useState(false);
+  const [isPortalOpen, setIsPortalOpen] = useState(false);
+
+  // The app's own frame, rendered in the same root as the route, grows while
+  // the route shows: a menu group the person opens.
+  return (
+    <>
+      <nav>
+        <button
+          onClick={() => {
+            setIsGroupOpen(true);
+          }}
+          type="button"
+        >
+          Open menu group
+        </button>
+        {isGroupOpen ? <ul data-testid="menu-group" /> : null}
+      </nav>
+      <OffScreen mode={mode} pathname="/ejecucion">
+        <button
+          onClick={() => {
+            setIsPortalOpen(true);
+          }}
+          type="button"
+        >
+          Open route popover
+        </button>
+        {isPortalOpen
+          ? createPortal(
+              <div data-testid="route-popover">Route popover</div>,
+              document.body
+            )
+          : null}
+      </OffScreen>
+    </>
+  );
+}
+
 afterEach(() => {
   for (const cleanup of cleanupEscapeTrackers) {
     cleanup();
@@ -215,7 +254,7 @@ describe("OffScreen", () => {
     expect(cleanupEffect).toHaveBeenCalledTimes(1);
   });
 
-  it("renders the route-cache container as a full-height flex column", () => {
+  it("lays a visible route out as the frame's own child, with no box of the container's", () => {
     const { container } = render(
       <OffScreen mode="visible" pathname="/consulta">
         <button type="button">Inside route</button>
@@ -227,13 +266,25 @@ describe("OffScreen", () => {
     );
 
     expect(routerCacheContainer).not.toBeNull();
-    expect(routerCacheContainer).toHaveClass(
-      "flex",
-      "min-h-full",
-      "w-full",
-      "flex-1",
-      "flex-col"
+    expect(routerCacheContainer).not.toHaveAttribute("class");
+    expect(routerCacheContainer).toHaveStyle({ display: "contents" });
+  });
+
+  it("gives a hidden keep-alive route a box that skips its contents and takes no space", () => {
+    const { container } = render(
+      <OffScreen effectMode="keep-alive" mode="hidden" pathname="/consulta">
+        <button type="button">Inside route</button>
+      </OffScreen>
     );
+
+    expect(
+      container.querySelector('[data-router-cache-container="true"]')
+    ).toHaveStyle({
+      contentVisibility: "hidden",
+      display: "block",
+      height: "0px",
+      visibility: "hidden",
+    });
   });
 
   it("dismisses transient UI when a previously visible route becomes hidden", async () => {
@@ -531,6 +582,23 @@ describe("OffScreen overlay dismissal", () => {
         display: "none",
       });
     });
+  });
+
+  it("hides only the route's portals, not what the app's frame adds around the route while it shows", async () => {
+    const { rerender } = render(<AppFrameFixture mode="visible" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open menu group" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open route popover" }));
+    const menuGroup = await screen.findByTestId("menu-group");
+    const popover = await screen.findByTestId("route-popover");
+
+    rerender(<AppFrameFixture mode="hidden" />);
+
+    await waitFor(() => {
+      expect(popover).toHaveAttribute("aria-hidden", "true");
+    });
+    expect(menuGroup).toBeVisible();
+    expect(menuGroup.closest("[aria-hidden]")).toBeNull();
   });
 
   it("does not hide structural shells that contain route-cache containers", async () => {

@@ -3,6 +3,11 @@
  * tooltips) is owned by the route that was visible when it appeared. It is
  * hidden with its route, shown again with it, and dismissed when the route is
  * retired.
+ *
+ * Only what is added outside the app root counts: the child of `<body>` that
+ * holds the route containers. Portals render into `<body>`, while what the
+ * app's own frame adds late (icons that finish loading, a menu group the
+ * person opens) belongs to no route.
  */
 
 type HiddenElement = {
@@ -18,6 +23,7 @@ type RouteElements = {
 };
 
 type Tracker = {
+  containers: Set<HTMLElement>;
   owners: WeakMap<HTMLElement, string>;
   routes: Map<string, RouteElements>;
   visiblePathname: string | null;
@@ -34,6 +40,7 @@ function getTracker() {
   }
 
   const created: Tracker = {
+    containers: new Set(),
     owners: new WeakMap(),
     routes: new Map(),
     visiblePathname: null,
@@ -52,10 +59,12 @@ function getTracker() {
       return;
     }
 
+    const appRoots = getAppRoots(created);
+
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         if (node instanceof HTMLElement) {
-          track(created, visiblePathname, node);
+          track(created, appRoots, visiblePathname, node);
         }
       }
     }
@@ -79,8 +88,49 @@ function getRouteElements({ routes }: Tracker, pathname: string) {
   return elements;
 }
 
-function isOutsideContainers(element: HTMLElement) {
-  return element.isConnected && element.closest(CONTAINER_SELECTOR) === null;
+/** The child of `<body>` the element is in, or the element itself. */
+function getTopLevelElement(element: HTMLElement) {
+  let topLevel = element;
+
+  while (
+    topLevel.parentElement &&
+    topLevel.parentElement !== document.body &&
+    topLevel.parentElement !== document.documentElement
+  ) {
+    topLevel = topLevel.parentElement;
+  }
+
+  return topLevel;
+}
+
+function getAppRoots({ containers }: Tracker) {
+  return new Set(
+    [...containers]
+      .filter((container) => container.isConnected)
+      .map((container) => getTopLevelElement(container))
+  );
+}
+
+/** Whether the element is outside the app root, where a route's portals go. */
+function isExternal(appRoots: ReadonlySet<HTMLElement>, element: HTMLElement) {
+  return (
+    element.isConnected &&
+    !appRoots.has(getTopLevelElement(element)) &&
+    element.closest(CONTAINER_SELECTOR) === null
+  );
+}
+
+/**
+ * Registers a route container, so what is added in the app root around it is
+ * never taken for a route's portal. Returns its removal.
+ */
+export function registerRouteContainer(container: HTMLElement) {
+  const { containers } = getTracker();
+  containers.add(container);
+
+  return () => {
+    containers.delete(container);
+  };
 }
 
 function hasTrackedAncestor({ owners }: Tracker, element: HTMLElement) {
@@ -97,9 +147,14 @@ function hasTrackedAncestor({ owners }: Tracker, element: HTMLElement) {
   return false;
 }
 
-function track(state: Tracker, pathname: string, element: HTMLElement) {
+function track(
+  state: Tracker,
+  appRoots: ReadonlySet<HTMLElement>,
+  pathname: string,
+  element: HTMLElement
+) {
   if (
-    !isOutsideContainers(element) ||
+    !isExternal(appRoots, element) ||
     element.querySelector(CONTAINER_SELECTOR) !== null ||
     element.closest(PERSISTENT_SELECTOR) !== null ||
     hasTrackedAncestor(state, element)
@@ -177,10 +232,12 @@ function isHiddenByReact(element: HTMLElement) {
 }
 
 function hideOwnedElements(pathname: string) {
-  const elements = getRouteElements(getTracker(), pathname);
+  const state = getTracker();
+  const elements = getRouteElements(state, pathname);
+  const appRoots = getAppRoots(state);
 
   for (const element of elements.owned) {
-    if (!isOutsideContainers(element)) {
+    if (!isExternal(appRoots, element)) {
       elements.owned.delete(element);
       elements.hidden.delete(element);
       continue;
