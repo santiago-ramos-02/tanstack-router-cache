@@ -117,23 +117,45 @@ export function useRouteCacheActivity(fn: (active: boolean) => void) {
   });
 }
 
+const sameDependencies = (a: DependencyList, b: DependencyList) =>
+  a.length === b.length &&
+  a.every((value, index) => Object.is(value, b[index]));
+
+/**
+ * A number that changes whenever `deps` changes, compared as React compares
+ * an effect's dependencies. The caller's list is unknown until it runs, so an
+ * effect depends on this number instead of spreading the list, which no
+ * static check of the effect's dependencies can read.
+ */
+function useDependencyVersion(deps: DependencyList) {
+  const [seen, setSeen] = useState({ deps, version: 0 });
+  if (sameDependencies(seen.deps, deps)) {
+    return seen.version;
+  }
+  const version = seen.version + 1;
+  setSeen({ deps, version });
+  return version;
+}
+
 export function useRouteCacheEffect(
   activeCallback: EffectCallback,
   deps: DependencyList = []
 ) {
   const isActive = useRouteCacheActive();
   const runCallback = useEffectEvent(activeCallback);
+  const version = useDependencyVersion(deps);
+  // The run that should be mounted: none while hidden, and a new one for each
+  // change of the caller's dependencies while visible.
+  const mountedRun = isActive ? version : undefined;
 
   // Activity semantics: the effect is mounted only while the route is
   // visible. Hiding runs the cleanup, showing re-runs the latest callback,
   // and dependency changes that happen while hidden apply once on show.
-  /* oxlint-disable react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- The caller's dependency list is forwarded to useEffect, which cannot be statically analyzed. */
   useEffect(() => {
-    if (!isActive) {
+    if (mountedRun === undefined) {
       return;
     }
 
     return runCallback();
-  }, [isActive, ...deps]);
-  /* oxlint-enable react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies */
+  }, [mountedRun]);
 }

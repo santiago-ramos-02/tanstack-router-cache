@@ -1,9 +1,8 @@
 import { isAbsolute, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "rolldown";
 
-const packageDir = fileURLToPath(new URL(".", import.meta.url));
+const packageDir = import.meta.dirname;
 const sourceDir = resolve(packageDir, "src");
 const distDir = resolve(packageDir, "dist");
 

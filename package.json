@@ -45,10 +45,10 @@
   },
   "scripts": {
     "build": "bun run clean && rolldown -c && tsrs",
-    "typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p test/tsconfig.json && tsrs --noEmit -p tsconfig.node.json",
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p test/tsconfig.json && bun check --no-script -p tsconfig.node.json",
     "clean": "rm -rf dist",
-    "lint": "oxlint src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
-    "lint:fix": "oxlint --fix src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
+    "lint": "bun lint --no-script src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
+    "lint:fix": "bun lint --no-script --fix src scripts test .github/scripts rolldown.config.ts vitest.config.ts",
     "check": "bun run lint && bun run typecheck && bun run test && bun run build && bun run pack:dry-run",
     "test": "vitest run",
     "pack:dry-run": "bun pm pack --dry-run",
@@ -65,7 +65,6 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "jsdom": "~31.0.1",
-    "oxlint": "1.97.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "^1.3.4",
@@ -77,5 +76,5 @@
     "react": ">=19.2.0 <20.0.0",
     "react-dom": ">=19.2.0 <20.0.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }
