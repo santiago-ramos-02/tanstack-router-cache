@@ -10,6 +10,11 @@ type RouterCacheDebugApi = {
   warningThreshold?: number | null;
 };
 
+type WarningState = {
+  exceeded: boolean;
+  threshold: number | null;
+};
+
 declare global {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Window extensions require declaration merging.
   interface Window {
@@ -17,9 +22,10 @@ declare global {
   }
 }
 
-// Defined by Node and by bundlers that replace `process.env.NODE_ENV`; read
-// only after `typeof` confirms it exists.
-declare const process: { env: { NODE_ENV?: string } } | undefined;
+// Bundlers replace `process.env.NODE_ENV` with a literal, so a production
+// build drops the debug API entirely. Like React, the package needs that
+// replacement (or Node) to run.
+declare const process: { env: { NODE_ENV?: string } };
 
 const DYNAMIC_SEGMENT_PATTERNS = [
   /^\d{4,}$/u,
@@ -58,11 +64,27 @@ function buildDebugSnapshot(
   };
 }
 
-function isProduction() {
-  return (
-    // oxlint-disable-next-line unicorn/no-typeof-undefined, typescript/prefer-optional-chain -- `process?.env` throws a ReferenceError when `process` is undeclared.
-    typeof process !== "undefined" && process.env.NODE_ENV === "production"
-  );
+// The outlet republishes the API on every navigation, so the threshold and
+// whether it is already exceeded outlive each published object.
+const warning: WarningState = {
+  exceeded: false,
+  threshold: null,
+};
+
+/** Warns once each time the cached route count goes over the threshold. */
+function checkWarningThreshold(snapshot: RouterCacheDebugSnapshot) {
+  const { threshold } = warning;
+  const exceeded =
+    threshold !== null && snapshot.totalCachedRouteCount > threshold;
+
+  if (exceeded && !warning.exceeded) {
+    // oxlint-disable-next-line eslint/no-console -- The documented threshold warning goes to the developer's console.
+    console.warn(
+      `[tanstack-router-cache] ${snapshot.totalCachedRouteCount} cached routes exceed the warning threshold of ${threshold}.`,
+      snapshot.cachedRoutePathnames
+    );
+  }
+  warning.exceeded = exceeded;
 }
 
 /**
@@ -73,22 +95,31 @@ export function publishDebugApi(
   cachedRoutes: CachedRoutes,
   visiblePathname: string
 ) {
-  if (isProduction()) {
+  if (process.env.NODE_ENV === "production") {
     return;
   }
 
+  const recordSnapshot = () => {
+    const snapshot = buildDebugSnapshot(cachedRoutes, visiblePathname);
+    checkWarningThreshold(snapshot);
+    return snapshot;
+  };
   const api: RouterCacheDebugApi = {
     getSnapshot: () => api.lastSnapshot ?? api.refresh(),
-    lastSnapshot: buildDebugSnapshot(cachedRoutes, visiblePathname),
+    lastSnapshot: recordSnapshot(),
     refresh: () => {
-      api.lastSnapshot = buildDebugSnapshot(cachedRoutes, visiblePathname);
+      api.lastSnapshot = recordSnapshot();
       return api.lastSnapshot;
     },
     setWarningThreshold: (nextThreshold) => {
-      api.warningThreshold =
+      warning.threshold =
         typeof nextThreshold === "number" ? nextThreshold : null;
+      warning.exceeded = false;
+      api.refresh();
     },
-    warningThreshold: window.__TANSTACK_ROUTER_CACHE_DEBUG__?.warningThreshold,
+    get warningThreshold() {
+      return warning.threshold;
+    },
   };
 
   window.__TANSTACK_ROUTER_CACHE_DEBUG__ = api;
