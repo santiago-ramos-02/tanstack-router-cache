@@ -168,12 +168,17 @@ export function createRouterSnapshot(input: RouterSnapshotInput) {
     ])
   );
 
+  const matches = createStore(initial.matches);
+
   const stores = {
     status: createStore(router.stores.status.get()),
     location: createStore(routerLocation),
     resolvedLocation: createStore(routerResolvedLocation),
     ids: createStore(initial.matches.map((match) => match.routeId)),
-    matches: createStore(initial.matches),
+    matches,
+    // React Router 1.172 draws the pages from this one, earlier versions from
+    // `matches`. A snapshot publishes both at once.
+    published: matches,
     __store: createStore(initial.state),
     byRoute: matchStores,
     getMatchStore: (routeId: string) => {

@@ -57,7 +57,7 @@
     "prepublishOnly": "bun run lint && bun run typecheck"
   },
   "devDependencies": {
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-router": "^1.172.1",
     "@tanstack/redact": "^0.3.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

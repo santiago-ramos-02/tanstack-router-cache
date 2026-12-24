@@ -12,7 +12,7 @@
     "preview": "bun run --bun vite preview --host 0.0.0.0"
   },
   "dependencies": {
-    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-router": "1.172.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tanstack-router-cache": "^0.1.14"
