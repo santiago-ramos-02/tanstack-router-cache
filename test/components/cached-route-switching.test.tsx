@@ -210,4 +210,58 @@ describe("RouterCacheOutlet cached route switching", () => {
     // exceeded" or explode the render count; four switches must settle.
     expect(managerRenders - rendersBeforeSwitches).toBeLessThan(40);
   });
+
+  it("counts maxEntriesPerRouteId by the page's own route, not by the layout every page shares", async () => {
+    const shellRoute = createRootRoute({
+      component: () => (
+        <RouterCacheProvider maxEntriesPerRouteId={2}>
+          <RouterCacheOutlet />
+        </RouterCacheProvider>
+      ),
+    });
+    const layoutRoute = createRoute({
+      getParentRoute: () => shellRoute,
+      id: "layout",
+    });
+    const customersRoute = createRoute({
+      component: () => "customers",
+      getParentRoute: () => layoutRoute,
+      path: "/customers",
+      staticData: { routeCache: true },
+    });
+    const customerRoute = createRoute({
+      component: () => "customer",
+      getParentRoute: () => layoutRoute,
+      path: "/customers/$customerId",
+      staticData: { routeCache: true },
+    });
+    const router = createRouter({
+      history: createMemoryHistory({ initialEntries: ["/customers"] }),
+      routeTree: shellRoute.addChildren([
+        layoutRoute.addChildren([customersRoute, customerRoute]),
+      ]),
+    });
+
+    await act(async () => {
+      render(<RouterProvider router={router} />);
+      await router.load();
+    });
+    const visitCustomer = (customerId: string) =>
+      act(async () => {
+        await router.navigate({
+          params: { customerId },
+          to: "/customers/$customerId",
+        });
+      });
+    await visitCustomer("1");
+    await visitCustomer("2");
+    await visitCustomer("3");
+
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLElement>("[data-router-cache-pathname]"),
+        (view) => view.dataset.routerCachePathname
+      )
+    ).toEqual(["/customers", "/customers/2", "/customers/3"]);
+  });
 });

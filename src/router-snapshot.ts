@@ -1,8 +1,4 @@
-import type {
-  ParsedLocation,
-  RouteMatch,
-  useRouter,
-} from "@tanstack/react-router";
+import type { RouteMatch, useRouter } from "@tanstack/react-router";
 import { replaceEqualDeep } from "@tanstack/react-router";
 
 import type { RouterSnapshot } from "./router-cache";
@@ -17,11 +13,13 @@ export type RouterMatch = RouteMatch<
   unknown
 >;
 
+type Router = ReturnType<typeof useRouter>;
+
 export type RouterSnapshotInput = {
   matches: readonly RouterMatch[];
-  router: ReturnType<typeof useRouter>;
-  routerLocation: ParsedLocation;
-  routerResolvedLocation?: ParsedLocation;
+  router: Router;
+  routerLocation: Router["state"]["location"];
+  routerResolvedLocation?: Router["state"]["resolvedLocation"];
 };
 
 /**

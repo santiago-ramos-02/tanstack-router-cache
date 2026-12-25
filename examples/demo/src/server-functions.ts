@@ -102,7 +102,7 @@ export async function getSavedDraftDemo(signal?: AbortSignal) {
     ...receipt,
     notes: DEMO_DRAFT_LINES.join("\n"),
     owner: "Example owner",
-    priority: "High",
+    priority: "Today",
     title: "Saved draft example",
   };
 }

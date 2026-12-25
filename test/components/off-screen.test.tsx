@@ -7,10 +7,15 @@ import { OffScreen } from "../../src/cached-route-view";
 
 type OffScreenMode = "hidden" | "visible";
 const cleanupEscapeTrackers = new Set<() => void>();
-const initialScrollPosition = { x: 40, y: 120 };
 const savedScrollPosition = { x: 320, y: 960 };
 
-function setWindowScrollPosition(x: number, y: number) {
+type ScrollPosition = { x: number; y: number };
+
+function windowScroll(): ScrollPosition {
+  return { x: globalThis.scrollX, y: globalThis.scrollY };
+}
+
+function setWindowScrollPosition({ x, y }: ScrollPosition) {
   Object.defineProperties(globalThis, {
     scrollX: {
       configurable: true,
@@ -21,6 +26,53 @@ function setWindowScrollPosition(x: number, y: number) {
       value: y,
     },
   });
+}
+
+function scrollWindow(position: ScrollPosition) {
+  setWindowScrollPosition(position);
+  globalThis.dispatchEvent(new Event("scroll"));
+}
+
+/** Gives jsdom a window that scrolls, and frames that run when told to. */
+function controlScroll() {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 0;
+
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(
+    (callback) => {
+      nextFrameId += 1;
+      frames.set(nextFrameId, callback);
+      return nextFrameId;
+    }
+  );
+  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((frameId) => {
+    frames.delete(frameId);
+  });
+  const scrollToSpy = vi
+    .spyOn(globalThis, "scrollTo")
+    .mockImplementation((x, y) => {
+      scrollWindow({ x, y });
+    });
+
+  return {
+    // A frame runs the callbacks queued before it, as a browser does.
+    runFrame: () => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const callback of callbacks) {
+        callback(performance.now());
+      }
+    },
+    scrollToSpy,
+  };
+}
+
+function ScrollFixture({ mode }: Readonly<{ mode: OffScreenMode }>) {
+  return (
+    <OffScreen mode={mode} pathname="/ejecucion">
+      <p>Route content</p>
+    </OffScreen>
+  );
 }
 
 function createEscapeEventTracker() {
@@ -212,7 +264,7 @@ afterEach(() => {
   for (const cleanup of cleanupEscapeTrackers) {
     cleanup();
   }
-  setWindowScrollPosition(0, 0);
+  setWindowScrollPosition({ x: 0, y: 0 });
   vi.restoreAllMocks();
 });
 
@@ -390,119 +442,88 @@ describe("OffScreen", () => {
 
     escapeEvents.cleanup();
   });
+});
 
-  it("restores the saved window scroll position when a cached route becomes visible again", () => {
-    const animationFrameCallbacks: FrameRequestCallback[] = [];
-    // A frame runs the callbacks queued before it, as a browser does.
-    const runFrame = () => {
-      for (const callback of animationFrameCallbacks.splice(0)) {
-        callback(performance.now());
-      }
-    };
-    const pathname = "/scroll-restore-test";
-    const scrollToSpy = vi
-      .spyOn(globalThis, "scrollTo")
-      .mockImplementation((x, y) => {
-        setWindowScrollPosition(x, y);
-      });
+describe("OffScreen window scroll", () => {
+  it("restores the scroll the route was left at once two frames have run", () => {
+    const { runFrame, scrollToSpy } = controlScroll();
+    const { rerender } = render(<ScrollFixture mode="visible" />);
 
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(
-      (callback) => {
-        animationFrameCallbacks.push(callback);
-        return animationFrameCallbacks.length;
-      }
-    );
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-
-    setWindowScrollPosition(initialScrollPosition.x, initialScrollPosition.y);
-
-    const { rerender } = render(
-      <OffScreen mode="visible" pathname={pathname}>
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
-
-    setWindowScrollPosition(savedScrollPosition.x, savedScrollPosition.y);
-    globalThis.dispatchEvent(new Event("scroll"));
-
-    rerender(
-      <OffScreen mode="hidden" pathname={pathname}>
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
-
-    setWindowScrollPosition(0, 0);
-
-    rerender(
-      <OffScreen mode="visible" pathname={pathname}>
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
-
-    expect(scrollToSpy).not.toHaveBeenCalled();
+    scrollWindow(savedScrollPosition);
+    rerender(<ScrollFixture mode="hidden" />);
+    scrollWindow({ x: 0, y: 0 });
+    rerender(<ScrollFixture mode="visible" />);
 
     runFrame();
     expect(scrollToSpy).not.toHaveBeenCalled();
 
     runFrame();
-
-    expect(scrollToSpy).toHaveBeenCalledWith(
-      savedScrollPosition.x,
-      savedScrollPosition.y
-    );
-    expect(globalThis.scrollX).toBe(savedScrollPosition.x);
-    expect(globalThis.scrollY).toBe(savedScrollPosition.y);
+    expect(windowScroll()).toEqual(savedScrollPosition);
   });
 
   it("keeps a first visit at the top instead of the scroll of the page it came from", () => {
-    const animationFrameCallbacks: FrameRequestCallback[] = [];
-    const scrollToSpy = vi
-      .spyOn(globalThis, "scrollTo")
-      .mockImplementation((x, y) => {
-        setWindowScrollPosition(x, y);
-      });
-
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(
-      (callback) => {
-        animationFrameCallbacks.push(callback);
-        return animationFrameCallbacks.length;
-      }
-    );
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-
+    const { runFrame } = controlScroll();
     // The page navigated from was scrolled down when the new route mounts.
-    setWindowScrollPosition(savedScrollPosition.x, savedScrollPosition.y);
-
-    const { rerender } = render(
-      <OffScreen mode="visible" pathname="/first-visit-test">
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
+    setWindowScrollPosition(savedScrollPosition);
+    const { rerender } = render(<ScrollFixture mode="visible" />);
 
     // The router resets the new route to the top.
-    setWindowScrollPosition(0, 0);
+    setWindowScrollPosition({ x: 0, y: 0 });
+    rerender(<ScrollFixture mode="hidden" />);
+    rerender(<ScrollFixture mode="visible" />);
+    runFrame();
+    runFrame();
 
-    rerender(
-      <OffScreen mode="hidden" pathname="/first-visit-test">
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
-    rerender(
-      <OffScreen mode="visible" pathname="/first-visit-test">
-        <button type="button">Inside route</button>
-      </OffScreen>
-    );
+    expect(windowScroll()).toEqual({ x: 0, y: 0 });
+  });
 
-    while (animationFrameCallbacks.length > 0) {
-      animationFrameCallbacks.shift()?.(performance.now());
-    }
+  it("returns to the top a route the user never scrolled", () => {
+    const { runFrame } = controlScroll();
+    const { rerender } = render(<ScrollFixture mode="visible" />);
+    runFrame();
+    runFrame();
 
-    expect(scrollToSpy).not.toHaveBeenCalledWith(
-      savedScrollPosition.x,
-      savedScrollPosition.y
-    );
-    expect(globalThis.scrollX).toBe(0);
-    expect(globalThis.scrollY).toBe(0);
+    rerender(<ScrollFixture mode="hidden" />);
+    scrollWindow(savedScrollPosition);
+    rerender(<ScrollFixture mode="visible" />);
+    runFrame();
+    runFrame();
+
+    expect(windowScroll()).toEqual({ x: 0, y: 0 });
+  });
+
+  it("records the scroll after a return, also when no wheel, touch or key announced it", () => {
+    const { runFrame } = controlScroll();
+    const { rerender } = render(<ScrollFixture mode="visible" />);
+    const leaveAndReturn = () => {
+      rerender(<ScrollFixture mode="hidden" />);
+      scrollWindow({ x: 0, y: 0 });
+      rerender(<ScrollFixture mode="visible" />);
+      runFrame();
+      runFrame();
+    };
+
+    scrollWindow(savedScrollPosition);
+    leaveAndReturn();
+    // The scrollbar is dragged.
+    scrollWindow({ x: 40, y: 120 });
+    leaveAndReturn();
+
+    expect(windowScroll()).toEqual({ x: 40, y: 120 });
+  });
+
+  it("forgets the scroll of a route that left the cache", () => {
+    const { runFrame } = controlScroll();
+    const { unmount } = render(<ScrollFixture mode="visible" />);
+    scrollWindow(savedScrollPosition);
+    unmount();
+    scrollWindow({ x: 0, y: 0 });
+
+    render(<ScrollFixture mode="visible" />);
+    runFrame();
+    runFrame();
+
+    expect(windowScroll()).toEqual({ x: 0, y: 0 });
   });
 });
 

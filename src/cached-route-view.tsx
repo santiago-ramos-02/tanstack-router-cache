@@ -25,7 +25,6 @@ type OffScreenProps = {
   pathname: string;
 };
 
-const windowScrollPositions = new Map<string, { x: number; y: number }>();
 /**
  * Content that loads after the route shows grows the page, so the scroll is
  * restored again at these delays, in milliseconds, until the user scrolls.
@@ -42,7 +41,6 @@ const SCROLL_RESTORE_DELAYS = [
   LATE_SCROLL_RESTORE_DELAY,
   FINAL_SCROLL_RESTORE_DELAY,
 ];
-const SCROLL_TRACKING_INTERVAL_MS = 200;
 const SCROLL_KEYS = new Set([
   " ",
   "ArrowDown",
@@ -140,6 +138,11 @@ export function OffScreen({
   pathname,
 }: Readonly<OffScreenProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // The window scroll the route was left at. It goes with the view, so a route
+  // that left the cache opens at the top again.
+  const scrollPositionRef = useRef<{ x: number; y: number } | undefined>(
+    undefined
+  );
   // The mode the retained subtree is in. Revealing a route shows it in the
   // navigation's commit. Hiding one only hides its container there; the
   // subtree is retired (effects disconnected, transient UI dismissed) in a
@@ -204,35 +207,31 @@ export function OffScreen({
       return;
     }
 
+    const savedPosition = scrollPositionRef.current;
     const saveScrollPosition = () => {
-      windowScrollPositions.set(pathname, {
+      scrollPositionRef.current = {
         x: globalThis.scrollX,
         y: globalThis.scrollY,
-      });
+      };
     };
-    const savedPosition = windowScrollPositions.get(pathname);
-    // One signal owns every listener of this visit, so each way out of the
-    // effect releases them the same way.
+    // One signal owns every listener of this visit, so the cleanup releases
+    // them together.
     const visit = new AbortController();
     const { signal } = visit;
     let userRequestedScroll = false;
-    // The timer runs for the whole visit but records only once tracking
-    // starts, so a restored route is not overwritten before it is restored.
-    let isTrackingScroll = false;
-    const scrollTrackingIntervalId = setInterval(() => {
-      if (isTrackingScroll) {
-        saveScrollPosition();
-      }
-    }, SCROLL_TRACKING_INTERVAL_MS);
+    // On a return the router resets the window to the top first, so nothing is
+    // recorded until the position is restored or the user scrolls.
+    let isRecordingScroll = savedPosition === undefined;
     const markUserRequestedScroll = () => {
       userRequestedScroll = true;
+      isRecordingScroll = true;
     };
 
     // oxlint-disable-next-line github/prefer-observers -- Exact window scroll coordinates cannot be observed with IntersectionObserver.
     globalThis.addEventListener(
       "scroll",
       () => {
-        if (!savedPosition || userRequestedScroll) {
+        if (isRecordingScroll) {
           saveScrollPosition();
         }
       },
@@ -257,31 +256,27 @@ export function OffScreen({
       { signal }
     );
 
-    if (!savedPosition) {
-      // A first visit starts where the router puts it, at the top. The window
-      // still holds the scroll of the page navigated from, so it is not saved
-      // now: saving it would restore that page's scroll here once the route
-      // turns visible again. Tracking records this route's own scroll.
-      isTrackingScroll = true;
-      return () => {
-        clearInterval(scrollTrackingIntervalId);
-        visit.abort();
-      };
-    }
-
-    const restoreScrollPosition = () => {
-      if (userRequestedScroll) {
-        return;
-      }
-
-      globalThis.scrollTo(savedPosition.x, savedPosition.y);
-      saveScrollPosition();
-      isTrackingScroll = true;
-    };
-
     const timeoutIds: ReturnType<typeof setTimeout>[] = [];
     let frameId = requestAnimationFrame(() => {
       frameId = requestAnimationFrame(() => {
+        if (!savedPosition) {
+          // A first visit starts where the router puts it, at the top. When
+          // the window was already there no scroll event tells its position.
+          // It is not saved before these frames, while the window still holds
+          // the scroll of the page navigated from.
+          saveScrollPosition();
+          return;
+        }
+
+        const restoreScrollPosition = () => {
+          if (userRequestedScroll) {
+            return;
+          }
+
+          globalThis.scrollTo(savedPosition.x, savedPosition.y);
+          isRecordingScroll = true;
+        };
+
         restoreScrollPosition();
         for (const delay of SCROLL_RESTORE_DELAYS) {
           timeoutIds.push(setTimeout(restoreScrollPosition, delay));
@@ -294,10 +289,9 @@ export function OffScreen({
       for (const timeoutId of timeoutIds) {
         clearTimeout(timeoutId);
       }
-      clearInterval(scrollTrackingIntervalId);
       visit.abort();
     };
-  }, [mode, pathname]);
+  }, [mode]);
 
   let style: CSSProperties = VISIBLE_STYLE;
   if (mode === "hidden") {

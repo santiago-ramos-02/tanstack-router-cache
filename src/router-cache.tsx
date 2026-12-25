@@ -61,7 +61,7 @@ export type CachedRouteData = {
   href?: string;
   /** Last time this cached route became visible, as `Date.now()`. */
   lastVisibleAt?: number;
-  /** TanStack Router route id used for per-route entry limits. */
+  /** Route id of the deepest match, used for per-route entry limits. */
   routeId?: string;
   /** Static data from the deepest cache-enabled route match. */
   staticData: StaticDataRouteOption;

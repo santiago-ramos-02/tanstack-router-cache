@@ -109,6 +109,7 @@ function useCachedRouteSync({
     isCurrentMatchResolved,
     matches,
     rootRouteId,
+    routeId,
     routerLocation,
     routerPathname,
     routerResolvedLocation,
@@ -151,7 +152,7 @@ function useCachedRouteSync({
     setCachedRoutes(routerPathname, {
       href: routerHref,
       rootRouteId,
-      routeId: rootRouteId,
+      routeId,
       ready: true,
       routerSnapshot:
         rootRouteId && !routerSnapshot
@@ -167,6 +168,7 @@ function useCachedRouteSync({
     isCurrentRouteErrored,
     matches,
     rootRouteId,
+    routeId,
     router,
     routerHref,
     routerLocation,

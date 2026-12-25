@@ -74,12 +74,9 @@ export function shouldRestoreCachedHref({
 }
 
 export function useRouterVisit() {
-  const routerLocation = useRouterState({
-    select: (state) => ({ ...state.location }),
-  });
+  const routerLocation = useRouterState({ select: (state) => state.location });
   const routerResolvedLocation = useRouterState({
-    select: (state) =>
-      state.resolvedLocation ? { ...state.resolvedLocation } : undefined,
+    select: (state) => state.resolvedLocation,
   });
   const matches = presentRouterMatches(useMatches());
   const childMatches = presentRouterMatches(useChildMatches());
@@ -107,6 +104,9 @@ export function useRouterVisit() {
     rootRouteId: isCurrentMatchResolved
       ? (childMatches[0] ?? currentMatch)?.routeId
       : undefined,
+    // The page's own route, which the per-route limit counts by. The root one
+    // may be a layout that every page shares.
+    routeId: isCurrentMatchResolved ? currentMatch?.routeId : undefined,
     routerLocation,
     routerPathname,
     routerResolvedLocation,

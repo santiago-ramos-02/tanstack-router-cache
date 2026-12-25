@@ -89,48 +89,6 @@ function MaxEntriesRouterCacheRouteWriter() {
   );
 }
 
-function MaxEntriesPerRouteWriter() {
-  const { cachedRoutes, setCachedRoutes } = useRouterCacheContext();
-  const hasWrittenRef = useRef(false);
-
-  useLayoutEffect(() => {
-    if (hasWrittenRef.current) {
-      return;
-    }
-
-    hasWrittenRef.current = true;
-    setCachedRoutes("/consulta/1", {
-      href: "/consulta/1",
-      routeId: "consulta",
-      staticData: {
-        routeCache: true,
-      },
-    });
-    setCachedRoutes("/consulta/2", {
-      href: "/consulta/2",
-      routeId: "consulta",
-      staticData: {
-        routeCache: true,
-      },
-    });
-    setCachedRoutes("/radicacion", {
-      href: "/radicacion",
-      routeId: "radicacion",
-      staticData: {
-        routeCache: true,
-      },
-    });
-  }, [setCachedRoutes]);
-
-  return (
-    <span>
-      {Object.keys(cachedRoutes)
-        .toSorted((a, b) => a.localeCompare(b))
-        .join(",")}
-    </span>
-  );
-}
-
 function ErroredRouteWriter() {
   const {
     cachedRoutes,
@@ -204,16 +162,6 @@ describe("RouterCacheProvider", () => {
     );
 
     expect(screen.getByText("/radicacion,/validacion")).toBeInTheDocument();
-  });
-
-  it("limits cached entries per routeId", () => {
-    render(
-      <RouterCacheProvider maxEntries={3} maxEntriesPerRouteId={1}>
-        <MaxEntriesPerRouteWriter />
-      </RouterCacheProvider>
-    );
-
-    expect(screen.getByText("/consulta/2,/radicacion")).toBeInTheDocument();
   });
 
   it("evicts errored routes and clears their error block when released", () => {

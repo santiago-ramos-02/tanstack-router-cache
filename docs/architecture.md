@@ -148,7 +148,7 @@ classDiagram
 | `createdAt` | First time the entry was stored. Used as an eviction fallback. |
 | `href` | Full route href, including search and hash when available. Used for restoration. |
 | `lastVisibleAt` | Last time the entry became visible. Primary eviction timestamp. |
-| `routeId` | TanStack route id. Used by `maxEntriesPerRouteId`. |
+| `routeId` | Route id of the deepest match, the page itself. Used by `maxEntriesPerRouteId`. |
 | `staticData` | Route static data. The route is cacheable when `routeCache` is `true` or an options object. |
 | `rootRouteId` | Route id of the outlet root match rendered by the cached outlet. |
 | `routerSnapshot` | Router-like object with isolated snapshot stores used by the cached route tree. |
@@ -375,19 +375,19 @@ External elements can opt out of this ownership behavior with:
 
 Use it for UI that lives outside the cached routes but portals into `<body>` while a route is visible, such as a global toaster. Elements inside the app root need no mark. A portal rendered from inside a cached route belongs to that route: React 19.3 hides it with the route regardless of this attribute.
 
-The package also stores window scroll positions by pathname. When a cached route becomes visible, it restores the saved window scroll position after two animation frames. A route's first visit has no saved position, so it stays where the router puts it, at the top: the window's scroll then still belongs to the page navigated from, and the route records only the scroll that follows.
+Each retained view also remembers the window scroll its route was left at. When the route becomes visible again, the view restores that scroll after two animation frames, and again for one second while late content grows the page, until the user scrolls. A first visit has no saved position, so it stays where the router puts it, at the top: until those two frames have run, the window's scroll may still belong to the page navigated from. The position goes with the view, so a route that was evicted, or whose cache was reset, opens at the top.
 
 ```mermaid
 sequenceDiagram
-  participant Route as Cached route
-  participant Store as Scroll position map
   participant Window as window
+  participant View as Retained view
 
-  Route->>Store: Save scroll when hidden
-  Route->>Window: Become visible
-  Window-->>Route: Animation frame
-  Window-->>Route: Animation frame
-  Route->>Window: scrollTo saved x and y
+  Window->>View: Scroll event while visible
+  View->>View: Save x and y
+  Note over View: Hidden, then visible again
+  Window-->>View: Animation frame
+  Window-->>View: Animation frame
+  View->>Window: scrollTo saved x and y
 ```
 
 ## Eviction
