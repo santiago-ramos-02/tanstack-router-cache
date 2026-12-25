@@ -10,7 +10,7 @@ process.env.NODE_ENV = "test";
 // CI logs list each test file and, under it, each test by name with its
 // duration, then the totals; a failed test keeps its error and console output. Naming the reporters
 // replaces Vitest's default, so the github-actions one it adds on GitHub is
-// listed too, without its job summary: Quality Gate writes the run's only one.
+// listed too, without its job summary.
 const githubActions: ["github-actions", { jobSummary: { enabled: boolean } }] =
   ["github-actions", { jobSummary: { enabled: false } }];
 const ciReporting = process.env.CI
