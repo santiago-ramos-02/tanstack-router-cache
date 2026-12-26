@@ -3,13 +3,18 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { RouterCacheOutlet, RouterCacheProvider } from "../../src";
+import {
+  afterNextPaint,
+  navigateTo,
+  renderRouter,
+  startNavigation,
+} from "../helpers";
 
 // Each committed instance of a route's page, so a test can tell one mount
 // that was hidden and revealed from a second copy of the route.
@@ -112,64 +117,10 @@ function createSingleMountRouter({
   });
 }
 
-type SingleMountRouter = ReturnType<typeof createSingleMountRouter>;
-
-// Starts the navigation inside act and awaits it outside: a runtime that
-// holds commits until act ends would otherwise wait on itself.
-async function startNavigation(router: SingleMountRouter, to: string) {
-  let navigation: Promise<void> | undefined;
-
-  await act(async () => {
-    navigation = router.navigate({ to });
-  });
-
-  // Wrapped, so returning it does not await it.
-  return { navigation };
-}
-
-async function navigateTo(router: SingleMountRouter, to: string) {
-  const { navigation } = await startNavigation(router, to);
-
-  await act(async () => {
-    await navigation;
-  });
-}
-
-// A route leaving the screen is retired, releasing its subscriptions, in a
-// task after the next paint. This queues behind that task.
-async function afterNextPaint() {
-  await act(async () => {
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => {
-        setTimeout(resolve, 0);
-      });
-    });
-  });
-}
-
-function deferred() {
-  let finish: () => void = () => {};
-  const promise = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-
-  return { promise, resolve: finish };
-}
-
-async function renderRouter(router: SingleMountRouter) {
-  mounts.clear();
-  subscriptions.clear();
-
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-    await router.load();
-  });
-}
-
 // The load finishes in an act of its own, so the commits it schedules run
 // before the navigation is awaited.
 async function finishNavigation(
-  load: ReturnType<typeof deferred>,
+  load: PromiseWithResolvers<void>,
   navigation: Promise<void> | undefined
 ) {
   await act(async () => {
@@ -186,8 +137,13 @@ function visibleView(routeName: string) {
 }
 
 describe("RouterCacheOutlet single mount", () => {
+  beforeEach(() => {
+    mounts.clear();
+    subscriptions.clear();
+  });
+
   it("mounts each route once on a first visit and on return, with one subscription at a time", async () => {
-    const otherLoad = deferred();
+    const otherLoad = Promise.withResolvers<void>();
     const router = createSingleMountRouter({
       loadOther: () => otherLoad.promise,
     });
@@ -254,7 +210,7 @@ describe("RouterCacheOutlet single mount", () => {
   });
 
   it("mounts a first visit once when it shows its pending component first", async () => {
-    const otherLoad = deferred();
+    const otherLoad = Promise.withResolvers<void>();
     const router = createSingleMountRouter({
       loadOther: () => otherLoad.promise,
       showPending: true,

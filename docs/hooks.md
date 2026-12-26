@@ -165,7 +165,7 @@ Returns:
 
 ## `useRouteCacheErrorBoundary`
 
-Marks the current route as errored while an error boundary fallback is mounted. Errored routes are removed from the cache so users do not keep returning to a failed cached view.
+Marks the current route as errored while an error boundary fallback is mounted. The route stays mounted while the user is on it, so the fallback and the rest of the page keep their state. It is removed from the cache when the user leaves it, so a return opens it afresh instead of showing the failed view.
 
 ```tsx
 import { useRouteCacheErrorBoundary } from "tanstack-router-cache";

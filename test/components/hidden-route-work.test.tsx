@@ -3,13 +3,13 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { RouterCacheOutlet, RouterCacheProvider } from "../../src";
+import { afterNextPaint, navigateTo, renderRouter } from "../helpers";
 
 // Every render and layout effect, in order, so a test can tell what ran in
 // the navigation's commit from what ran after it.
@@ -80,51 +80,17 @@ const routeTree = rootRoute.addChildren(
   ["tramite", "datos", "predio"].map(cachedRoute)
 );
 
-type TestRouter = ReturnType<typeof createTestRouter>;
-
-function createTestRouter() {
-  return createRouter({
-    history: createMemoryHistory({ initialEntries: ["/tramite"] }),
-    routeTree,
-  });
-}
-
-// Starts the navigation inside act and awaits it outside: a runtime that
-// holds commits until act ends would otherwise wait on itself.
-async function navigateTo(router: TestRouter, to: string) {
-  let navigation: Promise<void> | undefined;
-
-  await act(async () => {
-    navigation = router.navigate({ to });
-  });
-  await act(async () => {
-    await navigation;
-  });
-}
-
-// A route leaving the screen is retired in a task after the next paint. This
-// queues behind that task, so when it resolves the retire has run.
-async function afterNextPaint() {
-  await act(async () => {
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => {
-        setTimeout(resolve, 0);
-      });
-    });
-  });
-}
-
 function notShown(entries: string[]) {
   return entries.filter((entry) => !entry.endsWith(":datos"));
 }
 
 async function renderCachedRoutes() {
-  const router = createTestRouter();
-
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-    await router.load();
+  const router = createRouter({
+    history: createMemoryHistory({ initialEntries: ["/tramite"] }),
+    routeTree,
   });
+
+  await renderRouter(router);
   for (const pathname of ["/datos", "/predio", "/tramite"]) {
     await navigateTo(router, pathname);
     await afterNextPaint();

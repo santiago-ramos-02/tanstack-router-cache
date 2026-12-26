@@ -364,7 +364,6 @@ function RouterCacheProviderScope({
       ...state,
       [key]: (state[key] ?? 0) + 1,
     }));
-    setCachedRoutes(pruned((state) => omitKeys(state, [key])));
   }, []);
 
   const releaseErroredRoute = useCallback((pathname: string) => {

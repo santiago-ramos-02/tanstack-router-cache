@@ -3,12 +3,12 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { RouterCacheOutlet, RouterCacheProvider } from "../../src";
+import { renderRouter, startNavigation } from "../helpers";
 
 function RootShell() {
   return (
@@ -64,29 +64,16 @@ function createPendingRouter(regularLoader: () => Promise<void>) {
 
 describe("RouterCacheOutlet pending navigation", () => {
   it("shows the live pending outlet when leaving a cached route for a non-cached route", async () => {
-    let resolveRegularLoader: () => void = () => {};
-    const regularLoaderPromise = new Promise<void>((resolve) => {
-      resolveRegularLoader = resolve;
-    });
-    const router = createPendingRouter(async () => {
-      await regularLoaderPromise;
-    });
+    const regularLoad = Promise.withResolvers<void>();
+    const router = createPendingRouter(() => regularLoad.promise);
 
-    await act(async () => {
-      render(<RouterProvider router={router} />);
-      await router.load();
-    });
+    await renderRouter(router);
 
     await waitFor(() => {
       expect(screen.getByTestId("saved-page")).toBeInTheDocument();
     });
 
-    let navigationPromise: Promise<void> | undefined;
-
-    await act(async () => {
-      navigationPromise = router.navigate({ to: "/regular" });
-      await Promise.resolve();
-    });
+    const { navigation } = await startNavigation(router, "/regular");
 
     await waitFor(() => {
       expect(screen.getByTestId("regular-pending")).toBeInTheDocument();
@@ -96,8 +83,8 @@ describe("RouterCacheOutlet pending navigation", () => {
     ).toHaveAttribute("data-router-cache-mode", "hidden");
 
     await act(async () => {
-      resolveRegularLoader();
-      await navigationPromise;
+      regularLoad.resolve();
+      await navigation;
     });
 
     await waitFor(() => {

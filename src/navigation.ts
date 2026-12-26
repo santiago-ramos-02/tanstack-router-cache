@@ -100,10 +100,8 @@ export function useRouterVisit() {
       isCurrentMatchResolved && currentMatch?.status === "success",
     isCurrentMatchResolved,
     matches,
-    // The route the outlet renders: its first child match, or the current one.
-    rootRouteId: isCurrentMatchResolved
-      ? (childMatches[0] ?? currentMatch)?.routeId
-      : undefined,
+    // The route the outlet renders: its first child match.
+    rootRouteId: isCurrentMatchResolved ? childMatches[0]?.routeId : undefined,
     // The page's own route, which the per-route limit counts by. The root one
     // may be a layout that every page shares.
     routeId: isCurrentMatchResolved ? currentMatch?.routeId : undefined,

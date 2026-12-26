@@ -3,11 +3,10 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  RouterProvider,
   useLocation,
   useRouter,
 } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { Profiler, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,31 +15,18 @@ import {
   RouterCacheProvider,
   useRouterCache,
 } from "../../src";
+import { renderRouter } from "../helpers";
 
 const START = 1_000_000;
 const BASELINE_REENTRY_COMMITS = 8;
 
 type CachedRoutes = ReturnType<typeof useRouterCache>["cachedRoutes"];
 
-type Deferred = {
-  promise: Promise<void>;
-  resolve: () => void;
-};
-
-function createDeferred(): Deferred {
-  let settle = () => {};
-  const promise = new Promise<void>((resolve) => {
-    settle = resolve;
-  });
-
-  return { promise, resolve: settle };
-}
-
 const probe = {
   cacheRenders: [] as { lastVisibleAt?: number; pathname: string }[],
   cachedRoutes: {} as CachedRoutes,
   commits: 0,
-  feedDeferred: null as Deferred | null,
+  feedDeferred: null as PromiseWithResolvers<void> | null,
   feedLoads: 0,
   liveRouter: null as ReturnType<typeof useRouter> | null,
   searchLoaderPages: [] as (number | undefined)[],
@@ -181,7 +167,7 @@ const routeTree = rootRoute.addChildren([
   feedRoute,
 ]);
 
-async function renderRouter(initialPath: string) {
+async function renderAt(initialPath: string) {
   probe.cacheRenders = [];
   probe.cachedRoutes = {};
   probe.commits = 0;
@@ -196,10 +182,7 @@ async function renderRouter(initialPath: string) {
 
   probe.liveRouter = router;
 
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-    await router.load();
-  });
+  await renderRouter(router);
 
   return router;
 }
@@ -223,7 +206,7 @@ describe("RouterCacheOutlet navigation events", () => {
 
   describe("touching visited routes", () => {
     it("refreshes lastVisibleAt when navigating to a cached route", async () => {
-      const router = await renderRouter("/search");
+      const router = await renderAt("/search");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.ready).toBe(true);
@@ -246,7 +229,7 @@ describe("RouterCacheOutlet navigation events", () => {
     });
 
     it("never renders the visible route with an outdated lastVisibleAt", async () => {
-      const router = await renderRouter("/search");
+      const router = await renderAt("/search");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.ready).toBe(true);
@@ -276,7 +259,7 @@ describe("RouterCacheOutlet navigation events", () => {
 
   describe("restoring the cached href", () => {
     it("restores the cached search on a bare revisit without resolving the bare location", async () => {
-      const router = await renderRouter("/search?page=3");
+      const router = await renderAt("/search?page=3");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.href).toBe("/search?page=3");
@@ -304,7 +287,7 @@ describe("RouterCacheOutlet navigation events", () => {
     });
 
     it("replaces the bare history entry with the cached href", async () => {
-      const router = await renderRouter("/search?page=3");
+      const router = await renderAt("/search?page=3");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.href).toBe("/search?page=3");
@@ -325,7 +308,7 @@ describe("RouterCacheOutlet navigation events", () => {
     });
 
     it("keeps an explicit search instead of restoring the cached one", async () => {
-      const router = await renderRouter("/search?page=3");
+      const router = await renderAt("/search?page=3");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.href).toBe("/search?page=3");
@@ -343,7 +326,7 @@ describe("RouterCacheOutlet navigation events", () => {
     });
 
     it("does not restore when the destination is not cached", async () => {
-      const router = await renderRouter("/search?page=3");
+      const router = await renderAt("/search?page=3");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.href).toBe("/search?page=3");
@@ -357,7 +340,7 @@ describe("RouterCacheOutlet navigation events", () => {
 
   describe("render cost", () => {
     it("re-entering a cached route stays within a bounded number of commits", async () => {
-      const router = await renderRouter("/search?page=3");
+      const router = await renderAt("/search?page=3");
 
       await waitFor(() => {
         expect(probe.cachedRoutes["/search"]?.ready).toBe(true);
@@ -404,7 +387,7 @@ describe("RouterCacheOutlet navigation events", () => {
       });
 
       try {
-        const router = await renderRouter("/other");
+        const router = await renderAt("/other");
 
         await navigate(() => router.navigate({ to: "/feed" }));
         await waitFor(() => {
@@ -425,7 +408,7 @@ describe("RouterCacheOutlet navigation events", () => {
     });
 
     it("keeps the cached view in sync with a background loader refresh", async () => {
-      const router = await renderRouter("/feed");
+      const router = await renderAt("/feed");
 
       await waitFor(() => {
         expect(screen.getByTestId("feed-page")).toHaveTextContent("1");
@@ -435,7 +418,7 @@ describe("RouterCacheOutlet navigation events", () => {
       });
       await navigate(() => router.navigate({ to: "/other" }));
 
-      probe.feedDeferred = createDeferred();
+      probe.feedDeferred = Promise.withResolvers<void>();
       await navigate(() => router.navigate({ to: "/feed" }));
 
       expect(screen.getByTestId("feed-page")).toHaveTextContent("1");

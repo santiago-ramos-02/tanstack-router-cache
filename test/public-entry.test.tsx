@@ -6,7 +6,6 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
 import {
@@ -26,7 +25,6 @@ import {
   useRouteCacheActive,
   useRouteCacheActivity,
   useRouteCacheEffect,
-  useRouteCacheErrorBoundary,
   useRouterCache,
 } from "../src";
 import type { CachedRoutes } from "../src";
@@ -185,50 +183,6 @@ function getActiveResourceCount(events: string[]) {
   }, 0);
 }
 
-const ERROR_BOUNDARY_DEFAULT_ROUTES: CachedRoutes = {
-  "/broken": {
-    createdAt: Date.now(),
-    href: "/broken",
-    routeId: "broken",
-    staticData: { routeCache: true },
-  },
-};
-
-function ErrorBoundaryRootShell() {
-  return (
-    <RouterCacheProvider defaultCachedRoutes={ERROR_BOUNDARY_DEFAULT_ROUTES}>
-      <Outlet />
-    </RouterCacheProvider>
-  );
-}
-
-function CachedRouteErrorFallback() {
-  useRouteCacheErrorBoundary("/broken/");
-  const { isCached } = useRouterCache();
-
-  return (
-    <output data-testid="broken-route-cached">
-      {String(isCached("/broken"))}
-    </output>
-  );
-}
-
-const errorBoundaryRootRoute = createRootRoute({
-  component: ErrorBoundaryRootShell,
-});
-const errorBoundaryRoute = createRoute({
-  getParentRoute: () => errorBoundaryRootRoute,
-  path: "/broken",
-  component: CachedRouteErrorFallback,
-});
-
-function createErrorBoundaryRouter() {
-  return createRouter({
-    history: createMemoryHistory({ initialEntries: ["/broken"] }),
-    routeTree: errorBoundaryRootRoute.addChildren([errorBoundaryRoute]),
-  });
-}
-
 describe("tanstack-router-cache public controls", () => {
   test("marks the public entry as client-only for TanStack Start RSC consumers", () => {
     const source = readFileSync(
@@ -365,21 +319,6 @@ describe("tanstack-router-cache public controls", () => {
     );
     expect(events.at(-2)).toBe("active:true");
     expect(screen.getByText("Cached validation workspace")).toBeInTheDocument();
-  });
-
-  test("evicts a cached route while its error boundary fallback is mounted", async () => {
-    const router = createErrorBoundaryRouter();
-
-    await act(async () => {
-      render(<RouterProvider router={router} />);
-      await router.load();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId("broken-route-cached")).toHaveTextContent(
-        "false"
-      );
-    });
   });
 
   test("server-renders the cache shell without touching browser-only APIs during render", async () => {

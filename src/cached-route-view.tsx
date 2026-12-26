@@ -92,18 +92,12 @@ const HIDDEN_DISCONNECTED_STYLE = { display: "none" } satisfies CSSProperties;
  * cancellation.
  */
 function scheduleAfterPaint(callback: () => void) {
-  let isCancelled = false;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const frameId = requestAnimationFrame(() => {
-    timeoutId = setTimeout(() => {
-      if (!isCancelled) {
-        callback();
-      }
-    }, 0);
+    timeoutId = setTimeout(callback, 0);
   });
 
   return () => {
-    isCancelled = true;
     cancelAnimationFrame(frameId);
     clearTimeout(timeoutId);
   };

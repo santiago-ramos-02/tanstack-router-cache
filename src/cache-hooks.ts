@@ -93,7 +93,10 @@ export function useRouteCacheNavigation() {
   return state;
 }
 
-/** Keeps a route out of the cache while its error boundary is mounted. */
+/**
+ * Marks a route as failed while its error fallback is mounted: the route
+ * leaves the cache when the user leaves it.
+ */
 export function useRouteCacheErrorBoundary(pathname?: string) {
   const context = useOptionalRouterCacheContext();
   const releaseErroredRoute = context?.releaseErroredRoute;

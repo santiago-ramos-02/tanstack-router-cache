@@ -88,7 +88,7 @@ flowchart LR
   scope --> provider
 ```
 
-`ErroredRouteCounts` prevents failed cached views from being reused while an error fallback is mounted. It is count-based so repeated error-boundary hooks can retain and release the same pathname safely.
+`ErroredRouteCounts` prevents failed cached views from being reused: a route left while an error fallback is mounted in it leaves the cache. It is count-based so repeated error-boundary hooks can retain and release the same pathname safely.
 
 The provider exposes these operations to the cache manager and hooks:
 
@@ -97,7 +97,7 @@ The provider exposes these operations to the cache manager and hooks:
 | Set cached route | Apply the desired entry for one pathname after normalizing it, or remove the entry when none is desired. The cache manager makes this single call on each synchronization. |
 | Delete cached routes | Remove cached entries. Used by invalidation and the `useRouterCache` helpers. |
 | Touch cached routes | Update `lastVisibleAt` when a cached route is about to become visible. |
-| Retain errored route | Mark a pathname as currently errored and remove its cached entry. |
+| Retain errored route | Mark a pathname as currently errored. The cache manager removes its cached entry when the user leaves it. |
 | Release errored route | Release one error retain count for a pathname. |
 
 Every operation that changes cached entries first prunes expired entries (see [Cache synchronization](#cache-synchronization)) and then applies its own change, all in the same state update. There is no separate cleanup pass after commit.
@@ -208,7 +208,7 @@ flowchart TD
   read["Read pathname, href, matches, status"]
   normalize["Normalize pathnames"]
   staticData["Find deepest routeCache static data"]
-  errored{"Current route errored?"}
+  errored{"Current match errored?"}
   resolved{"Match resolved?"}
   cacheable{"routeCache enabled?"}
   ready{"Match successful?"}
@@ -231,7 +231,7 @@ flowchart TD
 
 The current entry being written is protected during limit enforcement so the route that just became ready is not immediately evicted.
 
-Cached entries with a route `maxAge` are treated as expired when their age exceeds that value. Expired entries are never rendered from the snapshot. They are pruned inside the next cache update of any kind (set, delete, touch, or errored-route retain), so no extra render follows the update to clean them up.
+Cached entries with a route `maxAge` are treated as expired when their age exceeds that value. Expired entries are never rendered from the snapshot. They are pruned inside the next cache update of any kind (set, delete, or touch), so no extra render follows the update to clean them up.
 
 ## Visible pathname
 
@@ -516,23 +516,26 @@ flowchart TD
   routerError{"TanStack match status is error?"}
   boundary["useRouteCacheErrorBoundary"]
   retain["Retain errored pathname"]
+  stay["Keep the view mounted while visible"]
+  leave["The user leaves the route"]
+  drop["Delete cached entry, unmount the view"]
   deleteEntry["Delete cached entry"]
   live["Render live route or error boundary"]
-  release["Release errored pathname on unmount"]
+  release["Release errored pathname when the fallback unmounts"]
 
   route --> routerError
   routerError -- yes --> deleteEntry --> live
   routerError -- no --> live
-  boundary --> retain --> deleteEntry
-  boundary --> release
+  boundary --> retain --> stay --> leave --> drop --> release
+  stay -- "recovers in place" --> release
 ```
 
 There are two error paths:
 
 - If TanStack Router reports the current match status as `error`, the cache manager deletes that pathname's cached entry.
-- If an app-level error fallback calls `useRouteCacheErrorBoundary`, the provider increments an errored count for that pathname and deletes its cached entry until the fallback unmounts.
+- If an app-level error fallback calls `useRouteCacheErrorBoundary`, the provider increments an errored count for that pathname until the fallback unmounts. The view stays mounted while it is visible, and the cache manager deletes its cached entry when the user leaves it.
 
-While a route is errored, the cache manager bypasses its cached outlet and lets the live route or error boundary render.
+While a match is errored, the cache manager bypasses its cached outlet and lets the live route render. It does not do this for an app-level fallback: moving the screen to the live outlet would mount it again without the fallback, the route would return to the cache, and a read that keeps failing would repeat the swap without end.
 
 ## Memory model
 

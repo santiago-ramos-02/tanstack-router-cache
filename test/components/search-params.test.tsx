@@ -3,20 +3,14 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  RouterProvider,
   stripSearchParams,
 } from "@tanstack/react-router";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { RouterCacheOutlet, RouterCacheProvider } from "../../src";
+import { renderRouter } from "../helpers";
 
 function readSearchPage(value: unknown) {
   return typeof value === "string" ? value : "1";
@@ -110,10 +104,7 @@ async function renderSearchCacheRouter(initialPath = "/search?page=1") {
     routeTree,
   });
 
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-    await router.load();
-  });
+  await renderRouter(router);
 
   return router;
 }

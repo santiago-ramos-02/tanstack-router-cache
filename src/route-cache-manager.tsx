@@ -85,26 +85,25 @@ function useEnteringRoute(
 }
 
 /**
- * Stores the visible route in the cache, or drops it when it errored or turned
- * its cache off. TanStack Router has no event for matches the loader
+ * Stores the visible route in the cache, or drops it when its match errored or
+ * it turned its cache off. TanStack Router has no event for matches the loader
  * republishes in the background, so this follows the render. It is a layout
  * effect so a first visit is stored before paint.
  */
 function useCachedRouteSync({
   destinationRoute,
   enteringSnapshot,
-  isCurrentRouteErrored,
   setCachedRoutes,
   visit,
 }: {
   destinationRoute: CachedRouteData | undefined;
   enteringSnapshot: RouterSnapshot | undefined;
-  isCurrentRouteErrored: boolean;
   setCachedRoutes: RouterCacheContextState["setCachedRoutes"];
   visit: RouterVisit;
 }) {
   const router = useRouter();
   const {
+    hasErroredMatch,
     isCurrentMatchReady,
     isCurrentMatchResolved,
     matches,
@@ -118,7 +117,7 @@ function useCachedRouteSync({
   const routerHref = routerLocation.href;
 
   useLayoutEffect(() => {
-    if (isCurrentRouteErrored || (isCurrentMatchResolved && !staticData)) {
+    if (hasErroredMatch || (isCurrentMatchResolved && !staticData)) {
       if (destinationRoute) {
         setCachedRoutes(routerPathname, undefined);
       }
@@ -132,9 +131,7 @@ function useCachedRouteSync({
     const input = { matches, router, routerLocation, routerResolvedLocation };
     // A first visit already renders in its retained view; storing that view's
     // snapshot keeps it mounted.
-    let routerSnapshot = rootRouteId
-      ? (destinationRoute?.routerSnapshot ?? enteringSnapshot)
-      : undefined;
+    let routerSnapshot = destinationRoute?.routerSnapshot ?? enteringSnapshot;
 
     if (routerSnapshot && !syncRouterSnapshot(routerSnapshot, input)) {
       // A snapshot from `defaultCachedRoutes` is kept while its href is current.
@@ -154,18 +151,15 @@ function useCachedRouteSync({
       rootRouteId,
       routeId,
       ready: true,
-      routerSnapshot:
-        rootRouteId && !routerSnapshot
-          ? createRouterSnapshot(input)
-          : routerSnapshot,
+      routerSnapshot: routerSnapshot ?? createRouterSnapshot(input),
       staticData,
     });
   }, [
     destinationRoute,
     enteringSnapshot,
+    hasErroredMatch,
     isCurrentMatchReady,
     isCurrentMatchResolved,
-    isCurrentRouteErrored,
     matches,
     rootRouteId,
     routeId,
@@ -177,6 +171,32 @@ function useCachedRouteSync({
     setCachedRoutes,
     staticData,
   ]);
+}
+
+/**
+ * Drops the routes that show an error fallback once the user leaves them, so a
+ * return opens them afresh. The visible one stays: taking it out would mount
+ * its screen again without the fallback, which would put it back in the cache,
+ * fail again and repeat without end.
+ */
+function useErroredRouteEviction(
+  {
+    cachedRoutes,
+    deleteCachedRoutes,
+    erroredRouteCounts,
+  }: RouterCacheContextState,
+  visiblePathname: string
+) {
+  useLayoutEffect(() => {
+    const leftErrored = Object.keys(erroredRouteCounts).filter(
+      (pathname) =>
+        pathname !== visiblePathname && Object.hasOwn(cachedRoutes, pathname)
+    );
+
+    if (leftErrored.length > 0) {
+      deleteCachedRoutes(leftErrored);
+    }
+  }, [cachedRoutes, deleteCachedRoutes, erroredRouteCounts, visiblePathname]);
 }
 
 /**
@@ -229,19 +249,13 @@ function renderRetainedViews({
 }
 
 export function RouteCacheManager() {
-  const {
-    cachedRoutes,
-    erroredRouteCounts,
-    retainsRoutes,
-    setCachedRoutes,
-    touchCachedRoutes,
-  } = useRouterCacheContext();
+  const cache = useRouterCacheContext();
+  const { cachedRoutes, retainsRoutes, setCachedRoutes, touchCachedRoutes } =
+    cache;
   const visit = useRouterVisit();
   const { currentMatchPathname, routerPathname } = visit;
   const destinationRoute = cachedRoutes[routerPathname];
-  const isCurrentRouteErrored =
-    (erroredRouteCounts[routerPathname] ?? 0) > 0 || visit.hasErroredMatch;
-  const bypassCachedPathname = isCurrentRouteErrored
+  const bypassCachedPathname = visit.hasErroredMatch
     ? routerPathname
     : undefined;
 
@@ -261,7 +275,7 @@ export function RouteCacheManager() {
   const enteringRoute = useEnteringRoute(
     visit,
     retainsRoutes &&
-      !isCurrentRouteErrored &&
+      !visit.hasErroredMatch &&
       visit.isCurrentMatchReady &&
       destinationRoute === undefined
   );
@@ -269,10 +283,10 @@ export function RouteCacheManager() {
   useCachedRouteSync({
     destinationRoute,
     enteringSnapshot: enteringRoute?.routerSnapshot,
-    isCurrentRouteErrored,
     setCachedRoutes,
     visit,
   });
+  useErroredRouteEviction(cache, visiblePathname);
   useCachedNavigationEvents(routerPathname, destinationRoute);
   useActivityAnnouncements(cachedRoutes, visiblePathname);
   useCachedHrefRestore(cachedRoutes, touchCachedRoutes);

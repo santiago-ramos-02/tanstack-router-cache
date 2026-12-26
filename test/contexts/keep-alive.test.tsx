@@ -89,40 +89,6 @@ function MaxEntriesRouterCacheRouteWriter() {
   );
 }
 
-function ErroredRouteWriter() {
-  const {
-    cachedRoutes,
-    erroredRouteCounts,
-    releaseErroredRoute,
-    retainErroredRoute,
-    setCachedRoutes,
-  } = useRouterCacheContext();
-  const hasWrittenRef = useRef(false);
-
-  useLayoutEffect(() => {
-    if (hasWrittenRef.current) {
-      return;
-    }
-
-    hasWrittenRef.current = true;
-    setCachedRoutes("/consulta", {
-      href: "/consulta",
-      routeId: "consulta",
-      staticData: {
-        routeCache: true,
-      },
-    });
-    retainErroredRoute("/consulta");
-    releaseErroredRoute("/consulta");
-  }, [releaseErroredRoute, retainErroredRoute, setCachedRoutes]);
-
-  return (
-    <span>
-      {`${Object.keys(cachedRoutes).join(",")}|${erroredRouteCounts["/consulta"] ?? 0}`}
-    </span>
-  );
-}
-
 describe("RouterCacheProvider", () => {
   it("never stores non-cache routes", () => {
     const consoleErrorSpy = vi
@@ -162,15 +128,5 @@ describe("RouterCacheProvider", () => {
     );
 
     expect(screen.getByText("/radicacion,/validacion")).toBeInTheDocument();
-  });
-
-  it("evicts errored routes and clears their error block when released", () => {
-    render(
-      <RouterCacheProvider>
-        <ErroredRouteWriter />
-      </RouterCacheProvider>
-    );
-
-    expect(screen.getByText("|0")).toBeInTheDocument();
   });
 });

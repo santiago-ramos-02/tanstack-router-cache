@@ -4,6 +4,7 @@
   "compilerOptions": {
     "declaration": false,
     "emitDeclarationOnly": false,
+    "lib": ["DOM", "DOM.Iterable", "ES2024"],
     "noEmit": true,
     "rootDir": "..",
     "types": ["node", "vitest/globals"]
